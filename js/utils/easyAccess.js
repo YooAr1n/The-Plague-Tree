@@ -1,13 +1,39 @@
+// ---------------------------------------------------------------------------------------------
+// Faster hasUpgrade / hasMilestone / hasAchievement.
+// Replace these three functions in easyAccess.js with this block (everything else stays).
+//
+// Same result as before: array.includes() compares with SameValueZero, exactly like Set.has(), and the
+// original looked for both toNumber(id) and id.toString(), which is what is done here. The only change is that the
+// array is turned into a Set once and reused until the array changes (a different array, a different
+// length, or a different last element), instead of scanning the whole array twice on every call.
+// These are called ~470 times per tick, mostly for upgrades/milestones you do NOT own (full scans).
+// ---------------------------------------------------------------------------------------------
+var _upgradeSets = {}
+var _milestoneSets = {}
+var _achievementSets = {}
+
+function ownedSetFor(store, layer, arr) {
+	const n = arr.length
+	let c = store[layer]
+	if (c === undefined || c.arr !== arr || c.n !== n || c.last !== arr[n - 1]) {
+		c = store[layer] = { arr: arr, n: n, last: arr[n - 1], set: new Set(arr) }
+	}
+	return c.set
+}
+
 function hasUpgrade(layer, id) {
-	return ((player[layer].upgrades.includes(toNumber(id)) || player[layer].upgrades.includes(id.toString())) && !tmp[layer].deactivated)
+	const set = ownedSetFor(_upgradeSets, layer, player[layer].upgrades)
+	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
 }
 
 function hasMilestone(layer, id) {
-	return ((player[layer].milestones.includes(toNumber(id)) || player[layer].milestones.includes(id.toString())) && !tmp[layer].deactivated)
+	const set = ownedSetFor(_milestoneSets, layer, player[layer].milestones)
+	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
 }
 
 function hasAchievement(layer, id) {
-	return ((player[layer].achievements.includes(toNumber(id)) || player[layer].achievements.includes(id.toString())) && !tmp[layer].deactivated)
+	const set = ownedSetFor(_achievementSets, layer, player[layer].achievements)
+	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
 }
 
 function hasChallenge(layer, id) {
@@ -60,6 +86,10 @@ function setGridData(layer, id, data) {
 
 function upgradeEffect(layer, id) {
 	return (tmp[layer].upgrades[id].effect)
+}
+
+function milestoneEffect(layer, id) {
+	return (tmp[layer].milestones[id].effect)
 }
 
 function challengeEffect(layer, id) {

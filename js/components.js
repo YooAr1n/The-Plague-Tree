@@ -134,24 +134,35 @@ function loadVue() {
 	})
 
 	// data = id
+	// Optional singular names for correct pluralization of the goal:
+	//   challenge.currencyDisplayNameSingular (when currencyDisplayName is used) or modInfo.pointsNameSingular
 	Vue.component('challenge', {
 		props: ['layer', 'data'],
 		template: `
 		<div v-if="tmp[layer].challenges && tmp[layer].challenges[data]!== undefined && tmp[layer].challenges[data].unlocked && !(options.hideChallenges && maxedChallenge(layer, [data]) && !inChallenge(layer, [data]))"
 			v-bind:class="['challenge', challengeStyle(layer, data), player[layer].activeChallenge === data ? 'resetNotify' : '']" v-bind:style="tmp[layer].challenges[data].style">
 			<br><h3 v-html="tmp[layer].challenges[data].name"></h3><br><br>
-			<button v-bind:class="{ longUpg: true, can: true, [layer]: true }" v-bind:style="{'background-color': tmp[layer].color}" v-on:click="startChallenge(layer, data)">{{challengeButtonText(layer, data)}}</button><br><br>
+			<button v-bind:class="{ longUpg: true, can: true, [layer]: true }" v-bind:style="{'background-color': (tmp[layer].challenges[data].buttonColor) ? (tmp[layer].challenges[data].buttonColor) : tmp[layer].color}" v-on:click="startChallenge(layer, data)">{{challengeButtonText(layer, data)}}</button><br><br>
 			<span v-if="layers[layer].challenges[data].fullDisplay" v-html="run(layers[layer].challenges[data].fullDisplay, layers[layer].challenges[data])"></span>
 			<span v-else>
 				<span v-html="tmp[layer].challenges[data].challengeDescription"></span><br>
-				Goal:  <span v-if="tmp[layer].challenges[data].goalDescription" v-html="tmp[layer].challenges[data].goalDescription"></span><span v-else>{{format(tmp[layer].challenges[data].goal)}} {{tmp[layer].challenges[data].currencyDisplayName ? tmp[layer].challenges[data].currencyDisplayName : modInfo.pointsName}}</span><br>
+				Goal:  <span v-if="tmp[layer].challenges[data].goalDescription" v-html="tmp[layer].challenges[data].goalDescription"></span><span v-else>{{goalText()}}</span><br>
 				Reward: <span v-html="tmp[layer].challenges[data].rewardDescription"></span><br>
 				<span v-if="layers[layer].challenges[data].rewardDisplay!==undefined">Currently: <span v-html="(tmp[layer].challenges[data].rewardDisplay) ? (run(layers[layer].challenges[data].rewardDisplay, layers[layer].challenges[data])) : format(tmp[layer].challenges[data].rewardEffect)"></span></span>
 			</span>
 			<node-mark :layer='layer' :data='tmp[layer].challenges[data].marked' :offset="20" :scale="1.5"></node-mark></span>
 
 		</div>
-		`
+		`,
+		methods: {
+			goalText() {
+				const c = tmp[this.layer].challenges[this.data]
+				const plural = c.currencyDisplayName ? c.currencyDisplayName : modInfo.pointsName
+				const singular = c.currencyDisplayName ? c.currencyDisplayNameSingular : modInfo.pointsNameSingular
+				if (singular) return pluralize(c.goal, singular, plural)
+				return format(c.goal) + " " + plural
+			}
+		}
 	})
 
 	Vue.component('upgrades', {
@@ -169,6 +180,8 @@ function loadVue() {
 	})
 
 	// data = id
+	// Optional singular names for correct pluralization of the cost:
+	//   upgrade.currencyDisplayNameSingular (when currencyDisplayName is used) or layer.resourceSingular
 	Vue.component('upgrade', {
 		props: ['layer', 'data'],
 		template: `
@@ -179,12 +192,22 @@ function loadVue() {
 				<span v-if= "tmp[layer].upgrades[data].title"><h3 v-html="tmp[layer].upgrades[data].title"></h3><br></span>
 				<span v-html="tmp[layer].upgrades[data].description"></span>
 				<span v-if="layers[layer].upgrades[data].effectDisplay"><br>Currently: <span v-html="run(layers[layer].upgrades[data].effectDisplay, layers[layer].upgrades[data])"></span></span>
-				<br><br>Cost: {{ formatWhole(tmp[layer].upgrades[data].cost) }} {{(tmp[layer].upgrades[data].currencyDisplayName ? tmp[layer].upgrades[data].currencyDisplayName : tmp[layer].resource)}}
+				<br><br>Cost: {{ costText() }}
 			</span>
 			<tooltip v-if="tmp[layer].upgrades[data].tooltip" :text="tmp[layer].upgrades[data].tooltip"></tooltip>
 
 			</button>
-		`
+		`,
+		methods: {
+			costText() {
+				const t = tmp[this.layer]
+				const u = t.upgrades[this.data]
+				const plural = u.currencyDisplayName ? u.currencyDisplayName : t.resource
+				const singular = u.currencyDisplayName ? u.currencyDisplayNameSingular : t.resourceSingular
+				if (singular) return pluralizeWhole(u.cost, singular, plural)
+				return formatWhole(u.cost) + " " + plural
+			}
+		}
 	})
 
 	Vue.component('milestones', {
@@ -233,25 +256,62 @@ function loadVue() {
 	})
 
 	// Displays the main resource for the layer
+	// Only the number is styled (color + text-shadow); the unit word sits outside the <h2>.
+	// If the layer defines resourceSingular, the word is pluralized, e.g. "1 prestige point" / "5 prestige points".
 	Vue.component('main-display', {
 		props: ['layer', 'data'],
 		template: `
-		<div><span v-if="player[layer].points.lt('1e1000')">You have </span><h2 v-bind:style="{'color': tmp[layer].color, 'text-shadow': '0px 0px 10px ' + tmp[layer].color}">{{data ? format(player[layer].points, data) : formatWhole(player[layer].points)}}</h2> {{tmp[layer].resource}}<span v-if="layers[layer].effectDescription">, <span v-html="run(layers[layer].effectDescription, layers[layer])"></span></span><br><br></div>
-		`
+		<div><span v-if="player[layer].points.lt('1e1000')">You have </span><h2 v-bind:style="{'color': tmp[layer].color, 'text-shadow': '0px 0px 10px ' + tmp[layer].color}">{{amountText()}}</h2> {{unitText()}}<span v-if="layers[layer].effectDescription">, <span v-html="run(layers[layer].effectDescription, layers[layer])"></span></span><br><br></div>
+		`,
+		methods: {
+			amountText() {
+				const points = player[this.layer].points
+				return this.data ? format(points, this.data) : formatWhole(points)
+			},
+			unitText() {
+				const t = tmp[this.layer]
+				if (!t.resourceSingular) return t.resource
+				const points = player[this.layer].points
+				// With a custom precision the shown number can be fractional, so only treat ~1 as singular
+				return this.data
+					? pluralize(points, t.resourceSingular, t.resource, true)
+					: pluralizeWhole(points, t.resourceSingular, t.resource, true)
+			}
+		}
 	})
 
 	// Displays the base resource for the layer, as well as the best and total values for the layer's currency, if tracked
+	// Optional: layer.resourceSingular and layer.baseResourceSingular enable pluralization.
 	Vue.component('resource-display', {
 		props: ['layer'],
 		template: `
 		<div style="margin-top: -13px">
-			<span v-if="tmp[layer].baseAmount"><br>You have {{formatWhole(tmp[layer].baseAmount)}} {{tmp[layer].baseResource}}</span>
-			<span v-if="tmp[layer].passiveGeneration"><br>You are gaining {{format(tmp[layer].resetGain.times(tmp[layer].passiveGeneration))}} {{tmp[layer].resource}} per second</span>
+			<span v-if="tmp[layer].baseAmount"><br>You have {{baseText()}}</span>
+			<span v-if="tmp[layer].passiveGeneration"><br>You are gaining {{gainText()}} per second</span>
 			<br><br>
 			<span v-if="tmp[layer].showBest">Your best {{tmp[layer].resource}} is {{formatWhole(player[layer].best)}}<br></span>
-			<span v-if="tmp[layer].showTotal">You have made a total of {{formatWhole(player[layer].total)}} {{tmp[layer].resource}}<br></span>
+			<span v-if="tmp[layer].showTotal">You have made a total of {{totalText()}}<br></span>
 		</div>
-		`
+		`,
+		methods: {
+			baseText() {
+				const t = tmp[this.layer]
+				if (t.baseResourceSingular) return pluralizeWhole(t.baseAmount, t.baseResourceSingular, t.baseResource)
+				return formatWhole(t.baseAmount) + " " + t.baseResource
+			},
+			gainText() {
+				const t = tmp[this.layer]
+				const rate = t.resetGain.times(t.passiveGeneration)
+				if (t.resourceSingular) return pluralize(rate, t.resourceSingular, t.resource)
+				return format(rate) + " " + t.resource
+			},
+			totalText() {
+				const t = tmp[this.layer]
+				const total = player[this.layer].total
+				if (t.resourceSingular) return pluralizeWhole(total, t.resourceSingular, t.resource)
+				return formatWhole(total) + " " + t.resource
+			}
+		}
 	})
 
 	Vue.component('buyables', {
@@ -621,6 +681,8 @@ function loadVue() {
 			formatWhole,
 			formatTime,
 			formatSmall,
+			pluralize,
+			pluralizeWhole,
 			focused,
 			getThemeName,
 			layerunlocked,
@@ -661,5 +723,3 @@ function loadVue() {
 		},
 	})
 }
-
- 

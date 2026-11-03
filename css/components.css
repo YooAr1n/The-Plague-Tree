@@ -76,6 +76,10 @@
 	background-color: #77bf5f;
 }
 
+.challenge.partial {
+	background-color: #5fa8bf;
+}
+
 .challenge.canComplete {
 	background-color: #ffbf00;
 }

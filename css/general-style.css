@@ -39,3 +39,27 @@ h1, h2, h3, b, input {
 	color: var(--points);
 	text-shadow: 0 0 10px var(--points);
 }
+
+/* infecters: tree node, prestige button, affordable upgrades/clickables and buyables share one moving gradient */
+.treeNode.in.can,
+.in.reset.can,
+.upg.in.can,
+.buyable.in.can {
+	background-image: radial-gradient(#34c29a, #00f0ac, #34c29a, #00f0ac);
+	background-size: 50% 100%;
+	animation: in 10s linear infinite;
+}
+
+@keyframes in {
+	0% { background-position: 0% 0%; }
+	100% { background-position: 400% 0%; }
+}
+
+@keyframes in {
+	0% {
+		background-position: 0% 0%;
+	}
+	100% {
+		background-position: 400% 0%;
+	}
+}

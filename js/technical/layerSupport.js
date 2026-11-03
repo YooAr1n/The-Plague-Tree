@@ -2,6 +2,8 @@ var layers = {}
 
 const decimalZero = new Decimal(0)
 const decimalOne = new Decimal(1)
+const decimalTwo = new Decimal(2)
+const decimalTen = new Decimal(10)
 const decimalNaN = new Decimal(NaN)
 
 const defaultGlow = "#ff0000"

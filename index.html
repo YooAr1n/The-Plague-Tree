@@ -17,6 +17,13 @@
 	<script src="js/technical/break_eternity.js"></script>
 	<script src="js/technical/layerSupport.js"></script>
 
+	<script src="js/buyables.js"></script>
+	<script src="js/fatality/fatalityDimensions.js"></script>
+	<script src="js/fatality/fatalityBuyables.js"></script>
+	<script src="js/fatality/fatalityAutobuyers.js"></script>
+	<script src="js/fatality/fatalityBars.js"></script>
+	<script src="js/fatality/fatalityCasuals.js"></script>
+	<script src="js/infecters/infecterBuyables.js"></script>
 	<script src="js/mod.js"></script>
 	<script src="js/technical/loader.js"></script>
 
@@ -31,9 +38,13 @@
 	<script src="js/technical/canvas.js"></script>
 	<script src="js/technical/particleSystem.js"></script>
 	<script src="js/utils/NumberFormating.js"></script>
+	<script src="js/utils/formatUnits.js"></script>
 	<script src="js/utils/options.js"></script>
 	<script src="js/utils/save.js"></script>
 	<script src="js/utils/themes.js"></script>
+	<script src="js/newsTicker.js"></script>
+	<script src="js/incMath.js"></script>
+	<script src="js/staticBulk.js"></script>
 
 </head>
 
@@ -78,6 +89,17 @@
 			<img id="optionWheel" class="overlayThing" v-if="player.tab!='options-tab'" src="options_wheel.png"
 				onclick="showTab('options-tab')"></img>
 			<div id="info" v-if="player.tab!='info-tab'" class="overlayThing" onclick="showTab('info-tab')"><br>i</div>
+			<!-- News ticker on/off -->
+			<div id="newsToggle" class="overlayThing" v-bind:class="{ newsOff: !options.news }" onclick="toggleOpt('news')" v-bind:title="options.news ? 'News ticker: ON' : 'News ticker: OFF'">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2V4z"></path>
+					<path d="M17 9h3v9a2 2 0 0 1-2 2"></path>
+					<line x1="7" y1="8" x2="14" y2="8"></line>
+					<line x1="7" y1="12" x2="14" y2="12"></line>
+					<line x1="7" y1="16" x2="11" y2="16"></line>
+					<line class="newsStrike" x1="3" y1="3" x2="21" y2="21"></line>
+				</svg>
+			</div>
 			<div id="discord" class="overlayThing">
 				<img onclick="window.open((modInfo.discordLink ? modInfo.discordLink : 'https://discord.gg/F3xveHV'),'mywindow')"
 					src="discord.png" target="_blank"></img>
@@ -134,6 +156,9 @@
 
 		</div>
 		<div class = "bg2" v-bind:style = "tmp.backgroundStyle"></div>
+
+		<!-- News ticker -->
+		<news-ticker v-if="!(tmp.gameEnded && !player.keepGoing)"></news-ticker>
 
 	</div>
 </body>

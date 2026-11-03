@@ -150,6 +150,7 @@ var systemComponents = {
 
     'options-tab': {
         template: `
+        <div>
         <table>
             <tr>
                 <td><button class="opt" onclick="save()">Save</button></td>
@@ -174,7 +175,26 @@ var systemComponents = {
 			<tr>
                 <td><button class="opt" onclick="toggleOpt('hideMilestonePopups')">Show Milestone Popups: {{ formatOption(!options.hideMilestonePopups) }}</button></td>
             </tr>
-        </table>`
+        </table>
+        <br>
+        <div>
+            Update Rate: {{ options.updateRate !== undefined ? options.updateRate : 60 }} FPS<br>
+            <input type="range" min="10" max="60" step="1"
+                v-bind:value="options.updateRate !== undefined ? options.updateRate : 60"
+                oninput="setUpdateRate(this.value)"
+                onchange="setUpdateRate(this.value); save()"
+                style="width: 260px; margin-top: 6px;">
+            <br>
+            <span style="font-size: 12px;">10 FPS (lowest, saves battery) &ndash; 60 FPS (smoothest)</span>
+        </div>
+		<div style="margin-top: 14px;">
+			Notation:
+			<select style="font-size: 14px; padding: 4px; margin-left: 6px;"
+				onchange="setNotation(this.value); save()">
+				<option v-for="n in NOTATIONS" v-bind:value="n" v-bind:selected="n === (options.notation || 'Scientific')">{{ n }}</option>
+			</select>
+		</div>
+        </div>`
     },
 
     'back-button': {
@@ -220,4 +240,3 @@ var systemComponents = {
 	}
 
 }
-

@@ -15,7 +15,19 @@ function getStartOptions() {
 		oldStyle: false,
 		forceTooltips: true,
 		hideMilestonePopups: false,
+		news: true,
+		notation: "Scientific",
+		updateRate: 60
 	}
+}
+
+// YooA / Arin / IS-tropy left out on purpose
+const NOTATIONS = ["Scientific", "Engineering", "Standard", "Standard (Long Scale)", "Mixed Scientific", "Mixed Scientific (Long Scale)", "Mixed Engineering", "Mixed Engineering (Long Scale)", "Logarithm", "Mixed Logarithm", "Mixed Logarithm (Long Scale)", "Korean", "Letters", "Cancer", "Blind", "YesNo"];
+
+function setNotation(name) {
+	if (!NOTATIONS.includes(name)) name = "Scientific";
+	Vue.set(options, "notation", name);
+	needCanvasUpdate = true;
 }
 
 function toggleOpt(name) {

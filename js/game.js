@@ -20,6 +20,7 @@ function getResetGain(layer, useType = null) {
 	if (type=="static") {
 		if ((!tmp[layer].canBuyMax) || tmp[layer].baseAmount.lt(tmp[layer].requires)) return decimalOne
 		let gain = tmp[layer].baseAmount.div(tmp[layer].requires).div(tmp[layer].gainMult).max(1).log(tmp[layer].base).times(tmp[layer].gainExp).pow(Decimal.pow(tmp[layer].exponent, -1))
+		gain = softcapStaticGain(gain, layer)
 		gain = gain.times(tmp[layer].directMult)
 		return gain.floor().sub(player[layer].points).add(1).max(1);
 	} else if (type=="normal"){
@@ -53,6 +54,7 @@ function getNextAt(layer, canMax=false, useType = null) {
 	{
 		if (!tmp[layer].canBuyMax) canMax = false
 		let amt = player[layer].points.plus((canMax&&tmp[layer].baseAmount.gte(tmp[layer].nextAt))?tmp[layer].resetGain:0).div(tmp[layer].directMult)
+		amt = scaleStaticCost(amt, layer)
 		let extraCost = Decimal.pow(tmp[layer].base, amt.pow(tmp[layer].exponent).div(tmp[layer].gainExp)).times(tmp[layer].gainMult)
 		let cost = extraCost.times(tmp[layer].requires).max(tmp[layer].requires)
 		if (tmp[layer].roundUpCost) cost = cost.ceil()
@@ -76,10 +78,11 @@ function softcap(value, cap, power = 0.5) {
 }
 
 // Return true if the layer should be highlighted. By default checks for upgrades only.
-function shouldNotify(layer){
-	for (id in tmp[layer].upgrades){
+function _shouldNotifyRaw(layer){
+	const t = tmp[layer]
+	for (const id in t.upgrades){
 		if (isPlainObject(layers[layer].upgrades[id])){
-			if (canAffordUpgrade(layer, id) && !hasUpgrade(layer, id) && tmp[layer].upgrades[id].unlocked){
+			if (canAffordUpgrade(layer, id) && !hasUpgrade(layer, id) && t.upgrades[id].unlocked){
 				return true
 			}
 		}
@@ -88,23 +91,23 @@ function shouldNotify(layer){
 		return true
 	}
 
-	if (tmp[layer].shouldNotify)
+	if (t.shouldNotify)
 		return true
 
-	if (isPlainObject(tmp[layer].tabFormat)) {
-		for (subtab in tmp[layer].tabFormat){
+	if (isPlainObject(t.tabFormat)) {
+		for (const subtab in t.tabFormat){
 			if (subtabShouldNotify(layer, 'mainTabs', subtab)) {
-				tmp[layer].trueGlowColor = tmp[layer].tabFormat[subtab].glowColor || defaultGlow
+				t.trueGlowColor = t.tabFormat[subtab].glowColor || defaultGlow
 
 				return true
 			}
 		}
 	}
 
-	for (family in tmp[layer].microtabs) {
-		for (subtab in tmp[layer].microtabs[family]){
+	for (const family in t.microtabs) {
+		for (const subtab in t.microtabs[family]){
 			if (subtabShouldNotify(layer, family, subtab)) {
-				tmp[layer].trueGlowColor = tmp[layer].microtabs[family][subtab].glowColor
+				t.trueGlowColor = t.microtabs[family][subtab].glowColor
 				return true
 			}
 		}
@@ -112,6 +115,19 @@ function shouldNotify(layer){
 	 
 	return false
 	
+}
+
+var _notifyCache = {}
+function shouldNotify(layer) {
+	const now = performance.now()
+	const c = _notifyCache[layer]
+	if (c && now < c.until) {
+		if (c.value && c.glow !== undefined) tmp[layer].trueGlowColor = c.glow
+		return c.value
+	}
+	const value = _shouldNotifyRaw(layer)
+	_notifyCache[layer] = { value, glow: tmp[layer].trueGlowColor, until: now + 100 }
+	return value
 }
 
 function canReset(layer)
@@ -127,7 +143,7 @@ function canReset(layer)
 }
 
 function rowReset(row, layer) {
-	for (lr in ROW_LAYERS[row]){
+	for (const lr in ROW_LAYERS[row]){
 		if(layers[lr].doReset) {
 			if (!isNaN(row)) Vue.set(player[lr], "activeChallenge", null) // Exit challenges on any row reset on an equal or higher row
 			run(layers[lr].doReset, layers[lr], layer)
@@ -140,7 +156,7 @@ function rowReset(row, layer) {
 function layerDataReset(layer, keep = []) {
 	let storedData = {unlocked: player[layer].unlocked, forceTooltip: player[layer].forceTooltip, noRespecConfirm: player[layer].noRespecConfirm, prevTab:player[layer].prevTab} // Always keep these
 
-	for (thing in keep) {
+	for (const thing in keep) {
 		if (player[layer][keep[thing]] !== undefined)
 			storedData[keep[thing]] = player[layer][keep[thing]]
 	}
@@ -155,7 +171,7 @@ function layerDataReset(layer, keep = []) {
 	player[layer].milestones = []
 	player[layer].achievements = []
 
-	for (thing in storedData) {
+	for (const thing in storedData) {
 		player[layer][thing] =storedData[thing]
 	}
 }
@@ -200,33 +216,53 @@ function doReset(layer, force=false) {
 			needCanvasUpdate = true;
 
 			if (tmp[layer].increaseUnlockOrder){
-				lrs = tmp[layer].increaseUnlockOrder
-				for (lr in lrs)
+				const lrs = tmp[layer].increaseUnlockOrder
+				for (const lr in lrs)
 					if (!player[lrs[lr]].unlocked) player[lrs[lr]].unlockOrder++
 			}
 		}
 	
 	}
 
-	if (run(layers[layer].resetsNothing, layers[layer])) return
+	if (!force && run(layers[layer].resetsNothing, layers[layer])) return
 	tmp[layer].baseAmount = decimalZero // quick fix
 
 
-	for (layerResetting in layers) {
+	for (const layerResetting in layers) {
 		if (row >= layers[layerResetting].row && (!force || layerResetting != layer)) completeChallenge(layerResetting)
 	}
 
 	player.points = (row == 0 ? decimalZero : getStartPoints())
 
 	for (let x = row; x >= 0; x--) rowReset(x, layer)
-	for (r in OTHER_LAYERS){
+	for (const r in OTHER_LAYERS){
 		rowReset(r, layer)
 	}
 
 	player[layer].resetTime = 0
 
-	updateTemp()
-	updateTemp()
+	settleTemp()
+}
+
+// Effects depend on each other in a long chain, and one updateTemp() only moves values one step along it.
+// After something big changes (a reset, entering/leaving a challenge) keep updating until the point
+// generation and every layer's reset gain stop changing, so the next tick never runs on stale values.
+// (This relies on temp.js keeping the same object when a value didn't change.)
+function settleTemp(maxPasses = 12) {
+	const ids = Object.keys(layers)
+	let prev = null
+	for (let pass = 0; pass < maxPasses; pass++) {
+		updateTemp(true)
+		const cur = [tmp.pointGen]
+		let same = prev !== null && prev[0] === tmp.pointGen
+		for (let i = 0; i < ids.length; i++) {
+			const t = tmp[ids[i]]
+			cur.push(t.resetGain, t.effect)
+			if (same && (prev[2*i+1] !== t.resetGain || prev[2*i+2] !== t.effect)) same = false
+		}
+		if (same) break
+		prev = cur
+	}
 }
 
 function resetRow(row) {
@@ -265,6 +301,9 @@ function startChallenge(layer, x) {
 		run(layers[layer].challenges[x].onEnter, layers[layer].challenges[x])
 	}
 	updateChallengeTemp(layer)
+	// The challenge is only marked active AFTER doReset's own settle, so settle again now,
+	// otherwise the first few ticks run on the pre-challenge (huge) gains
+	settleTemp()
 }
 
 function canCompleteChallenge(layer, x)
@@ -276,7 +315,7 @@ function canCompleteChallenge(layer, x)
 	if (challenge.currencyInternalName){
 		let name = challenge.currencyInternalName
 		if (challenge.currencyLocation){
-			return !(challenge.currencyLocation[name].lt(challenge.goal)) 
+			if (challenge.currencyLocation[name].lt) return !(challenge.currencyLocation[name].lt(challenge.goal)) 
 		}
 		else if (challenge.currencyLayer){
 			let lr = challenge.currencyLayer
@@ -319,12 +358,27 @@ VERSION.withName = VERSION.withoutName + (VERSION.name ? ": " + VERSION.name : "
 
 function autobuyUpgrades(layer){
 	if (!tmp[layer].upgrades) return
-	for (id in tmp[layer].upgrades)
+	for (const id in tmp[layer].upgrades)
 		if (isPlainObject(tmp[layer].upgrades[id]) && (layers[layer].upgrades[id].canAfford === undefined || layers[layer].upgrades[id].canAfford() === true))
 			buyUpg(layer, id) 
 }
 
+// Layers that have milestones / achievements never change at runtime, so find them once
+// instead of scanning every layer on every tick.
+var _milestoneLayers = null
+var _achievementLayers = null
+function cacheFeatureLayers() {
+	_milestoneLayers = []
+	_achievementLayers = []
+	for (const l in layers) {
+		if (layers[l].milestones) _milestoneLayers.push(l)
+		if (layers[l].achievements) _achievementLayers.push(l)
+	}
+}
+
 function gameLoop(diff) {
+	const doAutoUpg = due("autoUpgrade", 50)
+
 	if (isEndgame() || tmp.gameEnded){
 		tmp.gameEnded = true
 		clearParticles()
@@ -346,17 +400,19 @@ function gameLoop(diff) {
 	player.points = player.points.add(tmp.pointGen.times(diff)).max(0)
 
 	for (let x = 0; x <= maxRow; x++){
-		for (item in TREE_LAYERS[x]) {
-			let layer = TREE_LAYERS[x][item]
+		const row = TREE_LAYERS[x]
+		for (let i = 0; i < row.length; i++) {
+			const layer = row[i]
 			player[layer].resetTime += diff
 			if (tmp[layer].passiveGeneration) generatePoints(layer, diff*tmp[layer].passiveGeneration);
 			if (layers[layer].update) layers[layer].update(diff);
 		}
 	}
 
-	for (row in OTHER_LAYERS){
-		for (item in OTHER_LAYERS[row]) {
-			let layer = OTHER_LAYERS[row][item]
+	for (const r in OTHER_LAYERS){
+		const row = OTHER_LAYERS[r]
+		for (let i = 0; i < row.length; i++) {
+			const layer = row[i]
 			player[layer].resetTime += diff
 			if (tmp[layer].passiveGeneration) generatePoints(layer, diff*tmp[layer].passiveGeneration);
 			if (layers[layer].update) layers[layer].update(diff);
@@ -364,29 +420,31 @@ function gameLoop(diff) {
 	}	
 
 	for (let x = maxRow; x >= 0; x--){
-		for (item in TREE_LAYERS[x]) {
-			let layer = TREE_LAYERS[x][item]
+		const row = TREE_LAYERS[x]
+		for (let i = 0; i < row.length; i++) {
+			const layer = row[i]
 			if (tmp[layer].autoPrestige && tmp[layer].canReset) doReset(layer);
 			if (layers[layer].automate) layers[layer].automate();
-			if (tmp[layer].autoUpgrade) autobuyUpgrades(layer)
+			if (doAutoUpg && tmp[layer].autoUpgrade) autobuyUpgrades(layer)
 		}
 	}
 
-	for (row in OTHER_LAYERS){
-		for (item in OTHER_LAYERS[row]) {
-			let layer = OTHER_LAYERS[row][item]
+	for (const r in OTHER_LAYERS){
+		const row = OTHER_LAYERS[r]
+		for (let i = 0; i < row.length; i++) {
+			const layer = row[i]
 			if (tmp[layer].autoPrestige && tmp[layer].canReset) doReset(layer);
 			if (layers[layer].automate) layers[layer].automate();
 				player[layer].best = player[layer].best.max(player[layer].points)
-			if (tmp[layer].autoUpgrade) autobuyUpgrades(layer)
+			if (doAutoUpg && tmp[layer].autoUpgrade) autobuyUpgrades(layer)
 		}
 	}
 
-	for (layer in layers){
-		if (layers[layer].milestones) updateMilestones(layer);
-		if (layers[layer].achievements) updateAchievements(layer)
+	if (due("milestones", 100)) {
+		if (_milestoneLayers === null) cacheFeatureLayers()
+		for (let i = 0; i < _milestoneLayers.length; i++) updateMilestones(_milestoneLayers[i])
+		for (let i = 0; i < _achievementLayers.length; i++) updateAchievements(_achievementLayers[i])
 	}
-
 }
 
 function hardReset(resetOptions) {
@@ -398,39 +456,116 @@ function hardReset(resetOptions) {
 }
 
 var ticking = false
+var frameCount = 0
 
-var interval = setInterval(function() {
+// Store the last 10 tick durations
+var lastTenTicks = []
+
+function recordTickTime(ms) {
+    lastTenTicks.push(ms)
+
+    if (lastTenTicks.length > 10) {
+        lastTenTicks.shift()
+    }
+}
+
+var _dueAt = {}
+function due(name, ms) {
+	const now = performance.now()
+	const next = _dueAt[name]
+	if (next === undefined) { _dueAt[name] = now + Math.random() * ms; return true }
+	if (now < next) return false
+	_dueAt[name] = now + ms
+	return true
+}
+var _scrolled = false
+
+// One full game tick (logic + temp update + UI bookkeeping).
+function tick() {
 	if (player===undefined||tmp===undefined) return;
+	// save.js halts the game on NaN by calling clearInterval(interval), which no longer
+	// stops the requestAnimationFrame loop, so check the flag here too.
+	if (typeof NaNalert !== "undefined" && NaNalert) return;
 	if (ticking) return;
 	if (tmp.gameEnded&&!player.keepGoing) return;
 	ticking = true
-	let now = Date.now()
-	let diff = (now - player.time) / 1e3
-	let trueDiff = diff
-	if (player.offTime !== undefined) {
-		if (player.offTime.remain > modInfo.offlineLimit * 3600) player.offTime.remain = modInfo.offlineLimit * 3600
-		if (player.offTime.remain > 0) {
-			let offlineDiff = Math.max(player.offTime.remain / 10, diff)
-			player.offTime.remain -= offlineDiff
-			diff += offlineDiff
+	const tickStart = performance.now()
+
+	try {
+		let now = Date.now()
+		let diff = (now - player.time) / 1e3
+		let trueDiff = diff
+		if (player.offTime !== undefined) {
+			if (player.offTime.remain > modInfo.offlineLimit * 3600) player.offTime.remain = modInfo.offlineLimit * 3600
+			if (player.offTime.remain > 0) {
+				let offlineDiff = Math.max(player.offTime.remain / 10, diff)
+				player.offTime.remain -= offlineDiff
+				diff += offlineDiff
+			}
+			if (!options.offlineProd || player.offTime.remain <= 0) player.offTime = undefined
 		}
-		if (!options.offlineProd || player.offTime.remain <= 0) player.offTime = undefined
+		if (player.devSpeed) diff *= player.devSpeed
+		player.time = now
+		if (needCanvasUpdate){ resizeCanvas();
+			needCanvasUpdate = false;
+		}
+		// Reading scrollTop forces a layout flush, so only do it ~7x/sec
+		if (due("scroll", 150)) {
+			const el = document.getElementById('treeTab')
+			_scrolled = !!el && el.scrollTop > 30
+		}
+		tmp.scrolled = _scrolled
+		updateTemp();
+		updateOomps(diff);
+		if (due("width", 100)) updateWidth()
+		updateTabFormats()   // showTab/showNavTab still call it immediately
+		gameLoop(diff)
+		if (due("nan", 250)) fixNaNs()                   // full-player scan, no need for it every frame
+		adjustPopupTime(trueDiff)
+		updateParticles(trueDiff)
+		frameCount++
+	} finally {
+		// Always release the lock, so one error can't freeze the whole game
+		recordTickTime(performance.now() - tickStart)
+		ticking = false
 	}
-	if (player.devSpeed) diff *= player.devSpeed
-	player.time = now
-	if (needCanvasUpdate){ resizeCanvas();
-		needCanvasUpdate = false;
+}
+
+// Update rate setting (frames per second), adjustable from the Options tab.
+const MIN_UPDATE_RATE = 10
+const MAX_UPDATE_RATE = 60
+
+function getUpdateRate() {
+	let rate = Number(typeof options !== "undefined" && options ? options.updateRate : NaN)
+	if (!isFinite(rate)) rate = MAX_UPDATE_RATE
+	return Math.min(MAX_UPDATE_RATE, Math.max(MIN_UPDATE_RATE, rate))
+}
+
+function setUpdateRate(value) {
+	let rate = Math.round(Number(value))
+	if (!isFinite(rate)) rate = MAX_UPDATE_RATE
+	rate = Math.min(MAX_UPDATE_RATE, Math.max(MIN_UPDATE_RATE, rate))
+	// Vue.set keeps the option reactive even if old saves don't have it yet
+	Vue.set(options, "updateRate", rate)
+}
+
+// Visible tab: tick at the chosen update rate, aligned to display frames.
+var lastTickStamp = 0
+function frameLoop(stamp) {
+	requestAnimationFrame(frameLoop)
+	if (document.hidden) return
+	const interval = 1000 / getUpdateRate()
+	// 1 ms tolerance because frame timestamps jitter slightly
+	if (stamp - lastTickStamp >= interval - 1) {
+		lastTickStamp = stamp
+		tick()
 	}
-	tmp.scrolled = document.getElementById('treeTab') && document.getElementById('treeTab').scrollTop > 30
-	updateTemp();
-	updateOomps(diff);
-	updateWidth()
-	updateTabFormats()
-	gameLoop(diff)
-	fixNaNs()
-	adjustPopupTime(trueDiff)
-	updateParticles(trueDiff)
-	ticking = false
+}
+requestAnimationFrame(frameLoop)
+
+// Hidden tab: requestAnimationFrame stops, so keep the game progressing at a low rate.
+var interval = setInterval(function() {
+	if (document.hidden) tick()
 }, 50)
 
 setInterval(function() {needCanvasUpdate = true}, 500)

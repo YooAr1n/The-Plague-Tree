@@ -10,14 +10,19 @@ function respecBuyables(layer) {
 }
 
 function canAffordUpgrade(layer, id) {
-	let upg = tmp[layer].upgrades[id]
-	if(tmp[layer].deactivated) return false
-	if (tmp[layer].upgrades[id].canAfford === false) return false
-	let cost = tmp[layer].upgrades[id].cost
-	if (cost !== undefined) 
-		return canAffordPurchase(layer, upg, cost)
+    const upg = tmp[layer]?.upgrades?.[id];
 
-	return true
+    if (!upg) return false;
+    if (tmp[layer].deactivated) return false;
+    if (upg.unlocked === false) return false;
+    if (upg.canAfford === false) return false;
+    if (hasUpgrade(layer, id)) return false;
+
+    if (upg.cost !== undefined) {
+        return canAffordPurchase(layer, upg, upg.cost);
+    }
+
+    return true;
 }
 
 function canBuyBuyable(layer, id) {
@@ -25,13 +30,14 @@ function canBuyBuyable(layer, id) {
 	return (b.unlocked && run(b.canAfford, b) && player[layer].buyables[id].lt(b.purchaseLimit) && !tmp[layer].deactivated)
 }
 
-
-
 function canAffordPurchase(layer, thing, cost) {
 	if (thing.currencyInternalName) {
 		let name = thing.currencyInternalName
 		if (thing.currencyLocation) {
-			return !(thing.currencyLocation[name].lt(cost))
+			const location = typeof thing.currencyLocation === "function"
+                ? thing.currencyLocation()
+                : thing.currencyLocation;
+			return !(location[name].lt(cost))
 		}
 		else if (thing.currencyLayer) {
 			let lr = thing.currencyLayer
@@ -44,50 +50,61 @@ function canAffordPurchase(layer, thing, cost) {
 	else {
 		return !(player[layer].points.lt(cost))
 	}
-}
 
+}
 function buyUpgrade(layer, id) {
-	buyUpg(layer, id)
+    buyUpg(layer, id)
 }
 
 function buyUpg(layer, id) {
-	if (!tmp[layer].upgrades || !tmp[layer].upgrades[id]) return
-	let upg = tmp[layer].upgrades[id]
-	if (!player[layer].unlocked || player[layer].deactivated) return
-	if (!tmp[layer].upgrades[id].unlocked) return
-	if (player[layer].upgrades.includes(id)) return
-	if (upg.canAfford === false) return
-	let pay = layers[layer].upgrades[id].pay
-	if (pay !== undefined)
-		run(pay, layers[layer].upgrades[id])
-	else {
-		let cost = tmp[layer].upgrades[id].cost
+    if (!tmp[layer].upgrades || !tmp[layer].upgrades[id]) return
 
-		if (upg.currencyInternalName) {
-			let name = upg.currencyInternalName
-			if (upg.currencyLocation) {
-				if (upg.currencyLocation[name].lt(cost)) return
-				upg.currencyLocation[name] = upg.currencyLocation[name].sub(cost)
-			}
-			else if (upg.currencyLayer) {
-				let lr = upg.currencyLayer
-				if (player[lr][name].lt(cost)) return
-				player[lr][name] = player[lr][name].sub(cost)
-			}
-			else {
-				if (player[name].lt(cost)) return
-				player[name] = player[name].sub(cost)
-			}
-		}
-		else {
-			if (player[layer].points.lt(cost)) return
-			player[layer].points = player[layer].points.sub(cost)
-		}
-	}
-	player[layer].upgrades.push(id);
-	if (upg.onPurchase != undefined)
-		run(upg.onPurchase, upg)
-	needCanvasUpdate = true
+    let upg = tmp[layer].upgrades[id]
+
+    if (!player[layer].unlocked || player[layer].deactivated) return
+    if (!upg.unlocked) return
+    if (player[layer].upgrades.includes(id)) return
+
+    // IMPORTANT: Check both currency and custom requirements
+    if (!canAffordUpgrade(layer, id)) return
+
+    let pay = layers[layer].upgrades[id].pay
+
+    if (pay !== undefined) {
+        run(pay, layers[layer].upgrades[id])
+    }
+    else {
+        let cost = upg.cost
+
+        if (upg.currencyInternalName) {
+            let name = upg.currencyInternalName
+
+            if (upg.currencyLocation) {
+                let location = typeof upg.currencyLocation === "function"
+                    ? upg.currencyLocation()
+                    : upg.currencyLocation
+
+                location[name] = location[name].sub(cost)
+            }
+            else if (upg.currencyLayer) {
+                let lr = upg.currencyLayer
+                player[lr][name] = player[lr][name].sub(cost)
+            }
+            else {
+                player[name] = player[name].sub(cost)
+            }
+        }
+        else {
+            player[layer].points = player[layer].points.sub(cost)
+        }
+    }
+
+    player[layer].upgrades.push(id)
+
+    if (upg.onPurchase !== undefined)
+        run(upg.onPurchase, upg)
+
+    needCanvasUpdate = true
 }
 
 function buyMaxBuyable(layer, id) {
@@ -158,12 +175,10 @@ function showTab(name, prev) {
 }
 
 function showNavTab(name, prev) {
-	console.log(prev)
 	if (LAYERS.includes(name) && !layerunlocked(name)) return
 	if (player.navTab !== name) clearParticles(function(p) {return p.layer === player.navTab})
 	if (tmp[name] && tmp[name].previousTab !== undefined) prev = tmp[name].previousTab
 	var toTreeTab = name == "tree-tab"
-	console.log(name + prev)
 	if (name!== "none" && prev && !tmp[prev]?.leftTab == !tmp[name]?.leftTab) player[name].prevTab = prev
 	else if (player[name])
 		player[name].prevTab = ""
@@ -385,11 +400,9 @@ function doPopup(type = "none", text = "This is a test popup.", title = "", time
 
 //Function to reduce time on active popups
 function adjustPopupTime(diff) {
-	for (popup in activePopups) {
-		activePopups[popup].time -= diff;
-		if (activePopups[popup]["time"] < 0) {
-			activePopups.splice(popup, 1); // Remove popup when time hits 0
-		}
+	for (let i = activePopups.length - 1; i >= 0; i--) {
+		activePopups[i].time -= diff
+		if (activePopups[i].time < 0) activePopups.splice(i, 1)
 	}
 }
 
@@ -410,3 +423,5 @@ function gridRun(layer, func, data, id) {
 	else
 		return layers[layer].grid[func];
 }
+
+

@@ -2,6 +2,8 @@
 let getModID = () => modInfo.id ?? `${modInfo.name.replace(/\s+/g, '-')}-${modInfo.author.replace(/\s+/g, '-')}`;
 
 function save(force) {
+	let t = new Date().getTime()
+	if (!(player === null)) player.lastSave = t
 	NaNcheck(player)
 	if (NaNalert && !force) return
 	localStorage.setItem(getModID(), btoa(unescape(encodeURIComponent(JSON.stringify(player)))));
