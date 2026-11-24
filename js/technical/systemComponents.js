@@ -14,6 +14,33 @@ var systemComponents = {
 
 	'tree-node': {
 		props: ['layer', 'abb', 'size', 'prev'],
+		// The tooltip text and the node style read values that change almost every tick (points, base amount, ...).
+		// Vue 2 re-runs a whole render when ANY dependency changes, even if the resulting text/style is identical, so they
+		// are evaluated in watchers instead and only written to data (which the render reads) when the result really
+		// differs. Same values at the same moment (watchers run before the render in the same flush); classes, clicks,
+		// canReset and notify stay live in the template.
+		data() { return { tip: "", nodeStyle: [] } },
+		created() {
+			this.tip = this.tipText()
+			this.nodeStyle = constructNodeStyle(this.layer)
+			this.$watch(this.tipText, (v) => { this.tip = v })
+			this.$watch(() => constructNodeStyle(this.layer), (v) => { if (!sameTempValue(this.nodeStyle, v)) this.nodeStyle = v })
+		},
+		methods: {
+			// Same text as the old inline :text expression. Skipped (like the old render) while the node is hidden or its tooltip is disabled.
+			tipText() {
+				const layer = this.layer
+				if (!nodeShown(layer) || !(tmp[layer].tooltip != '')) return ""
+				return (tmp[layer].isLayer) ? (
+					player[layer].unlocked ? (tmp[layer].tooltip ? tmp[layer].tooltip : formatWhole(player[layer].points) + ' ' + tmp[layer].resource)
+					: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'Reach ' + formatWhole(tmp[layer].requires) + ' ' + tmp[layer].baseResource + ' to unlock (You have ' + formatWhole(tmp[layer].baseAmount) + ' ' + tmp[layer].baseResource + ')')
+				)
+				: (
+					tmp[layer].canClick ? (tmp[layer].tooltip ? tmp[layer].tooltip : 'I am a button!')
+					: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'I am a button!')
+				)
+			},
+		},
 		template: `
 		<button v-if="nodeShown(layer)"
 			v-bind:id="layer"
@@ -46,18 +73,11 @@ var systemComponents = {
 				can: ((player[layer].unlocked || tmp[layer].canReset) && tmp[layer].isLayer) || (!tmp[layer].isLayer && tmp[layer].canClick),
 				front: !tmp.scrolled,
 			}"
-			v-bind:style="constructNodeStyle(layer)">
+			v-bind:style="nodeStyle">
 			<span class="nodeLabel" v-html="(abb !== '' && tmp[layer].image === undefined) ? abb : '&nbsp;'"></span>
 			<tooltip
       v-if="tmp[layer].tooltip != ''"
-			:text="(tmp[layer].isLayer) ? (
-				player[layer].unlocked ? (tmp[layer].tooltip ? tmp[layer].tooltip : formatWhole(player[layer].points) + ' ' + tmp[layer].resource)
-				: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'Reach ' + formatWhole(tmp[layer].requires) + ' ' + tmp[layer].baseResource + ' to unlock (You have ' + formatWhole(tmp[layer].baseAmount) + ' ' + tmp[layer].baseResource + ')')
-			)
-			: (
-				tmp[layer].canClick ? (tmp[layer].tooltip ? tmp[layer].tooltip : 'I am a button!')
-				: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'I am a button!')
-			)"></tooltip>
+			:text="tip"></tooltip>
 			<node-mark :layer='layer' :data='tmp[layer].marked'></node-mark></span>
 		</button>
 		`

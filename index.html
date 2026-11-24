@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 
 <head>
-
-	<link rel="stylesheet" type="text/css" href="css/system-style.css" />
+	<meta charset="UTF-8">
+<link rel="stylesheet" type="text/css" href="css/system-style.css" />
 	<link rel="stylesheet" type="text/css" href="css/bars.css" />
 	<link rel="stylesheet" type="text/css" href="css/components.css" />
 	<link rel="stylesheet" type="text/css" href="css/general-style.css" />
@@ -124,8 +124,8 @@
 		<div v-if="!(tmp.gameEnded && !player.keepGoing) && (player.tab === 'none' || tmp.other.splitScreen)" id="treeTab"  onscroll="resizeCanvas()" 
 			v-bind:class="{ fullWidth: (player.tab == 'none' || player.navTab == 'none'), col: (player.tab !== 'none' && player.navTab !== 'none'), left: (player.tab !== 'none' && player.navTab !== 'none')}">
 			<br><br><br><br>
-			<overlay-head id="fakeHead" style="visibility: hidden;">
-			</overlay-head>
+			<overlay-head-spacer id="fakeHead" style="visibility: hidden;">
+			</overlay-head-spacer>
 			<layer-tab :layer="player.navTab == 'none' ? player.tab : player.navTab" :key="'left'"></layer-tab>
 			<bg :layer="player.navTab == 'none' ? player.tab : player.navTab" ></bg>
 		</div>

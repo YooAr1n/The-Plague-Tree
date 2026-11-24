@@ -1407,6 +1407,13 @@
             return FC_NN(0, 0, 0);
           }
 
+          // A normal numeric operand cannot affect a finite layer-2+ value.
+          // Match maxabs's signed-layer ordering and copy semantics without
+          // allocating a Decimal just to compare the small operand.
+          if (b === undefined && aLayer >= 2 && Number.isFinite(aMag)) {
+            return aMag > 0 ? new Decimal(a) : FC_NN(bSign, bLayer, bMag);
+          }
+
           // from here on the general code needs a real Decimal for the second operand
           if (b === undefined) b = Decimal.fromNumber(value);
 
@@ -1536,6 +1543,12 @@ value: function mul(value) {
       if (prod < Infinity && prod >= 0.1) return mkNum(rs * prod);
       return FC(rs, 1, Math.log10(a.mag) + Math.log10(av));
     }
+    if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT && a.sign !== 0 &&
+        a.layer >= 1 && Number.isFinite(a.layer) && Number.isFinite(a.mag)) {
+      const sign = a.sign * (value < 0 ? -1 : 1);
+      if (a.layer >= 2) return FC(sign, a.layer, a.mag);
+      return FC(sign, 1, a.mag + Math.log10(av));
+    }
     b = Decimal.fromNumber(value);
   } else {
     b = D(value);
@@ -1636,6 +1649,23 @@ value: function mul(value) {
       }, {
         key: "div",
         value: function div(value) {
+          if (this.layer >= 1 && this.sign !== 0 && Number.isFinite(this.layer) && Number.isFinite(this.mag)) {
+            let sign, magnitude;
+            if (typeof value === "number") {
+              magnitude = Math.abs(value); sign = value < 0 ? -1 : 1;
+            } else if (value instanceof Decimal && value.layer === 0) {
+              magnitude = value.mag; sign = value.sign;
+            }
+            if (magnitude >= FIRST_NEG_LAYER && magnitude < EXP_LIMIT && sign !== 0) {
+              const reciprocal = 1 / magnitude;
+              // Preserve the original reciprocal rounding and log order.
+              if (reciprocal >= FIRST_NEG_LAYER && reciprocal < EXP_LIMIT) {
+                const resultSign = this.sign * sign;
+                if (this.layer >= 2) return FC(resultSign, this.layer, this.mag);
+                return FC(resultSign, 1, this.mag + Math.log10(reciprocal));
+              }
+            }
+          }
           // Same arithmetic as this.mul(D(value).recip()) (a.mag * (1 / b.mag)), without the temporaries
           if (this.layer === 0 && this.sign !== 0) {
             var bs = 0, bm = 0;
@@ -2358,6 +2388,12 @@ value: function mul(value) {
           }
 
           // --- positive base general case ---
+          // absLog10(a) has layer >= 2 here: multiplication by a finite
+          // layer-0 exponent is dominated, and pow10 restores the base layer.
+          if (a.sign === 1 && a.layer >= 3 && Number.isFinite(a.layer) && Number.isFinite(a.mag) &&
+              b.layer === 0 && b.sign !== 0 && Number.isFinite(b.mag)) {
+            return FC(1, a.layer, b.sign > 0 ? a.mag : -a.mag);
+          }
           // a^b = 10^( log10(a) * b )
           const logA = a.absLog10();
           const prod  = logA.mul(b);

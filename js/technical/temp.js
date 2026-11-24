@@ -105,6 +105,23 @@ const textKeys = new Set([
 	"bestCasMinText", "infPowerEffDesc", "immunityDesc", "sevEffectDescription", "recEffectDescription"
 ])
 
+// ---------------------------------------------------------------------------------------------
+//  Hidden-layer cosmetic skipping (TEMP_SKIP_HIDDEN_COSMETIC)
+//  Purely cosmetic UI-only keys are only read by the components that draw a layer's own tab (upgrade / buyable /
+//  milestone / achievement boxes ...), so there is no point re-evaluating them while that tab can't be seen.
+//    * title / description / the other textKeys: already open-tab-only (see textKeys). `display` is never evaluated by tmp.
+//    * style (the key itself, and every function inside a style object, e.g. "background-color"()) and the `tooltip` of the
+//      things inside a layer (NOT the layer's own tooltip: tree nodes show that while the tree is open) are skipped while
+//      the layer is not player.tab / player.navTab and is not drawn inside another tab (embedLayer / layer-proxy).
+//    * Everything else (effect, cost, canAfford, unlocked, gainMult, branches, nodeStyle, color, glowColor, the layer's own
+//      tooltip ...) is untouched and keeps its old cadence.
+//  When a tab is opened its cosmetic keys are refreshed on the next tick. Full passes (load / reset / settleTemp) still
+//  refresh everything. false = exactly the old behaviour.
+// ---------------------------------------------------------------------------------------------
+const TEMP_SKIP_HIDDEN_COSMETIC = true
+const cosmeticKeys = new Set(["style", "tooltip"])
+var _cosTab = null, _cosNav = null // player.tab / player.navTab as of the last tick (a change = a tab was opened)
+
 var _layerIds = null
 var _tempPlan = null
 var _tempNeedsPrime = true
@@ -120,6 +137,8 @@ var _profD = { eff: {}, blk: {}, gain: {}, disp: {}, ref: {}, why: {}, g1: {}, g
 
 function invalidateTempPlan() {
 	_tempPlan = null
+	_cosTab = null
+	_cosNav = null
 	_layerIds = null
 	_ptsSeen = []
 	_baseSeen = []
@@ -265,7 +284,13 @@ function setTempValue(obj, key, value) {
 		if (TEMP_FREEZE) value = freezeTempValue(value)
 		Vue.set(obj, key, value); _tempChanged = true; return true
 	}
-	if (old === value || sameTempValue(old, value)) return false
+	// Same decision as `old === value || sameTempValue(old, value)`, with the common cases inlined:
+	// two Decimals are compared field by field here; other primitives can't match (they already failed ===).
+	if (old === value) return false
+	if (old instanceof Decimal) {
+		if (value instanceof Decimal && old.sign === value.sign && old.layer === value.layer && old.mag === value.mag) return false
+	}
+	else if (typeof old === "object" && sameTempValue(old, value)) return false
 	if (TEMP_FREEZE) value = freezeTempValue(value)
 	_tempChanged = true
 	// Vue 2 can't see obj[index] = value on an array, so arrays must go through Vue.set (splice)
@@ -282,23 +307,33 @@ function setTempValue(obj, key, value) {
 //   tabQuads      : the same entries per layer with their group number, used when that layer's tab
 //                   is open (visible entries then run every tick)
 //   slow          : cosmetic keys, refreshed a slice at a time
-function buildTempPlan(layerData, tmpData, funcsData, ctx) {
+function buildTempPlan(layerData, tmpData, funcsData, ctx, inStyle) {
 	for (const item in funcsData){
 		const src = layerData[item]
 		if (Array.isArray(src)) {
 			if (item !== "tabFormat" && item !== "content") // These are only updated when needed
-				buildTempPlan(src, tmpData[item], funcsData[item], ctx)
+				buildTempPlan(src, tmpData[item], funcsData[item], ctx, inStyle || item === "style")
 		}
 		else if ((!!src) && (src.constructor === Object) || (typeof src === "object") && traversableClasses.includes(src.constructor.name)){
-			buildTempPlan(src, tmpData[item], funcsData[item], ctx)
+			buildTempPlan(src, tmpData[item], funcsData[item], ctx, inStyle || item === "style")
 		}
 		else if (isFunction(src)) {
 			if (skipKeys.has(item) && layerData === layers[ctx.cur]) continue
 			ctx.all.push(layerData, tmpData, item)
 			if (textKeys.has(item)) { ctx.textByLayer[ctx.cur].push(layerData, tmpData, item); continue }
 			ctx.core.push(layerData, tmpData, item)
-			if (slowKeys.has(item)) ctx.slow.push(layerData, tmpData, item)
-			else if (alwaysKeys.has(item)) ctx.always.push(layerData, tmpData, item)
+			// Purely cosmetic UI-only key (see TEMP_SKIP_HIDDEN_COSMETIC): still in `all` / `core` / `tabQuads` exactly as before, but routed
+			// to the cosmetic lists, which are skipped while the layer can't be seen. A layer's own tooltip is excluded (tree nodes read it).
+			const cos = TEMP_SKIP_HIDDEN_COSMETIC && !alwaysKeys.has(item) && (inStyle || cosmeticKeys.has(item)) && !(item === "tooltip" && layerData === layers[ctx.cur])
+			if (cos) ctx.cosAll[ctx.cur].push(layerData, tmpData, item)
+			if (slowKeys.has(item)) (cos ? ctx.cosSlow[ctx.cur] : ctx.slow).push(layerData, tmpData, item)
+			else if (alwaysKeys.has(item)) {
+				// makeBuyable costs are memoized and the buy code reads the fresh cost itself (buyables.js costAt), so tmp's
+				// copy only feeds canAfford / the cost text. On layers that aren't on screen it is backed off like other
+				// stable entries (see runLazyList); on the open tab / nav tab it still runs every tick.
+				if (item === "cost" && layerData.lazyCost === true) ctx.alwaysLazy[ctx.cur].push(layerData, tmpData, item)
+				else ctx.always.push(layerData, tmpData, item)
+			}
 			else {
 				let g = ctx.owners.get(layerData)
 				if (g === undefined) {
@@ -308,7 +343,7 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx) {
 					ctx.owners.set(layerData, g)
 				}
 				ctx.counts[g]++
-				const grp = ctx.groupsByLayer[ctx.cur][g]
+				const grp = (cos ? ctx.cosGroups : ctx.groupsByLayer)[ctx.cur][g]
 				grp.push(layerData, tmpData, item)
 				// effect of an upgrade: remember its id so an unowned upgrade can be refreshed less often
 				let upId = null
@@ -316,7 +351,7 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx) {
 					const ups = layers[ctx.cur].upgrades
 					if (ups !== undefined && layerData.id !== undefined && ups[layerData.id] === layerData) upId = String(layerData.id)
 				}
-				;(grp.meta || (grp.meta = [])).push(upId)
+				if (!cos) (grp.meta || (grp.meta = [])).push(upId)
 				ctx.tabQuads[ctx.cur].push(layerData, tmpData, item, g)
 			}
 		}
@@ -325,15 +360,20 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx) {
 
 function makeTempPlan() {
 	const ctx = {
-		all: [], core: [], always: [], slow: [], textByLayer: {},
+		all: [], core: [], always: [], alwaysLazy: {}, slow: [], textByLayer: {},
 		groupsByLayer: {}, tabQuads: {}, layerIds: Object.keys(funcs),
-		owners: new Map(), counts: new Array(TEMP_EFFECT_EVERY).fill(0), cur: null
+		owners: new Map(), counts: new Array(TEMP_EFFECT_EVERY).fill(0), cur: null,
+		cosAll: {}, cosSlow: {}, cosGroups: {}
 	}
 	for (const L of ctx.layerIds) {
 		ctx.tabQuads[L] = []
 		ctx.textByLayer[L] = []
+		ctx.alwaysLazy[L] = []
 		ctx.groupsByLayer[L] = []
-		for (let k = 0; k < TEMP_EFFECT_EVERY; k++) ctx.groupsByLayer[L].push([])
+		ctx.cosAll[L] = []
+		ctx.cosSlow[L] = []
+		ctx.cosGroups[L] = []
+		for (let k = 0; k < TEMP_EFFECT_EVERY; k++) { ctx.groupsByLayer[L].push([]); ctx.cosGroups[L].push([]) }
 	}
 	for (const L of ctx.layerIds) {
 		ctx.cur = L
@@ -349,6 +389,26 @@ function makeTempPlan() {
 			ctx.adaptive.push(g)
 		}
 	}
+	// same iv/st bookkeeping for the cosmetic groups (they only run while their layer can be seen), so resetBackoff covers them too
+	for (const L of ctx.layerIds) {
+		for (const g of ctx.cosGroups[L]) {
+			g.iv = new Uint8Array(g.length / 3).fill(1)
+			g.st = new Uint8Array(g.length / 3)
+			ctx.adaptive.push(g)
+		}
+	}
+	ctx.cosIds = ctx.layerIds.filter(L => ctx.cosAll[L].length > 0)
+	ctx.embedded = collectEmbeddedLayers() // null = can't tell, so nothing is skipped
+	// per-layer lists of back-off-able `always` entries (same iv/st bookkeeping as the groups, so resetBackoff covers them)
+	ctx.lazyIds = []
+	for (const L of ctx.layerIds) {
+		const g = ctx.alwaysLazy[L]
+		if (g.length === 0) continue
+		g.iv = new Uint8Array(g.length / 3).fill(1)
+		g.st = new Uint8Array(g.length / 3)
+		ctx.adaptive.push(g)
+		ctx.lazyIds.push(L)
+	}
 	ctx.tmp = tmp
 	ctx.funcs = funcs
 	return ctx
@@ -358,6 +418,30 @@ function runTempList(list) {
 	for (let i = 0; i < list.length; i += 3) {
 		const src = list[i], key = list[i + 2]
 		setTempValue(list[i + 1], key, src[key].call(src))
+	}
+}
+
+// Back-off for `always` entries of layers that are not on screen: an entry that kept returning the same value is
+// re-evaluated every 2, 3, then 4 ticks and goes back to every tick the moment its value changes. Unlike
+// runAdaptiveList there is no TEMP_HIDDEN_MIN_EVERY floor, so an entry that keeps changing still runs every tick.
+function runLazyList(list) {
+	const iv = list.iv, st = list.st
+	const tick = _tempTick
+	for (let i = 0, e = 0; i < list.length; i += 3, e++) {
+		const step = iv[e]
+		if (step > 1 && (tick + e) % step !== 0) continue
+		const src = list[i], key = list[i + 2]
+		if (setTempValue(list[i + 1], key, src[key].call(src))) {
+			iv[e] = 1
+			st[e] = 0
+		}
+		else {
+			const s = st[e] < 250 ? ++st[e] : 250
+			if (s >= TEMP_BACKOFF_AFTER) {
+				const next = s - TEMP_BACKOFF_AFTER + 2
+				iv[e] = next < TEMP_BACKOFF_MAX ? next : TEMP_BACKOFF_MAX
+			}
+		}
 	}
 }
 
@@ -394,6 +478,11 @@ function runAdaptiveList(list, L) {
 	const tick = _tempTick
 	let owned = null
 	for (let i = 0, e = 0; i < list.length; i += 3, e++) {
+		// Both checks only decide whether to skip this entry, so their order doesn't change which entries run.
+		// The integer step check is the cheap one and skips most entries, so it goes first.
+		let step = iv[e]
+		if (step < TEMP_HIDDEN_MIN_EVERY) step = TEMP_HIDDEN_MIN_EVERY
+		if (step > 1 && (tick + e) % step !== 0) continue
 		if (meta !== undefined) {
 			const up = meta[e]
 			if (up !== null) {
@@ -401,9 +490,6 @@ function runAdaptiveList(list, L) {
 				if (!owned.has(up) && (tick + e) % TEMP_UNOWNED_EVERY !== 0) continue
 			}
 		}
-		let step = iv[e]
-		if (step < TEMP_HIDDEN_MIN_EVERY) step = TEMP_HIDDEN_MIN_EVERY
-		if (step > 1 && (tick + e) % step !== 0) continue
 		const src = list[i], key = list[i + 2]
 		if (setTempValue(list[i + 1], key, src[key].call(src))) {
 			iv[e] = 1
@@ -438,6 +524,55 @@ function runTextList(list, layerTmp) {
 	}
 }
 
+// Layers whose components can be drawn inside ANOTHER layer's tab (an `embedLayer` in tabFormat / microtabs, or a "layer-proxy"
+// component): their cosmetic keys count as visible all the time. Returns null when that can't be worked out (a tabFormat or a
+// tab's content is a function, so it can't be inspected): then nothing is skipped.
+function collectEmbeddedLayers() {
+	const found = new Set()
+	let unknown = false
+	const walk = (x, depth) => {
+		if (depth > 12 || x === null || typeof x !== "object" || x instanceof Decimal) return
+		if (Array.isArray(x)) {
+			if (x[0] === "layer-proxy" && Array.isArray(x[1]) && typeof x[1][0] === "string") found.add(x[1][0])
+			for (let i = 0; i < x.length; i++) walk(x[i], depth + 1)
+			return
+		}
+		if (x.constructor !== Object) return
+		for (const k in x) {
+			const v = x[k]
+			if (k === "embedLayer" && typeof v === "string") found.add(v)
+			else if (k === "content" && typeof v === "function") unknown = true
+			else walk(v, depth + 1)
+		}
+	}
+	for (const L in layers) {
+		const lay = layers[L]
+		if (lay === null || typeof lay !== "object") continue
+		if (typeof lay.tabFormat === "function") unknown = true
+		else walk(lay.tabFormat, 0)
+		walk(lay.microtabs, 0)
+	}
+	return unknown ? null : found
+}
+
+// Can the cosmetic keys of layer L be seen right now? (the open tab, the nav tab, or a layer drawn inside another tab)
+function cosmeticVisible(plan, L, tab, nav) {
+	return !TEMP_SKIP_HIDDEN_COSMETIC || plan.embedded === null || L === tab || L === nav || plan.embedded.has(L)
+}
+
+// A tab was opened: refresh every cosmetic key of the layers now on screen right away (called after this tick's other values
+// are up to date) instead of waiting for their next slice, and put their back-off counters back to every tick.
+function refreshCosmeticNow(plan, tab, nav) {
+	const ids = plan.cosIds
+	for (let c = 0; c < ids.length; c++) {
+		const L = ids[c]
+		if (L !== tab && L !== nav) continue
+		runTempList(plan.cosAll[L])
+		const groups = plan.cosGroups[L]
+		for (let k = 0; k < groups.length; k++) { groups[k].iv.fill(1); groups[k].st.fill(0) }
+	}
+}
+
 // One update of tmp. full = recompute everything that matters in the original order (settle / forced);
 // prime = also the display text (load/startup)
 function updateTempOnce(full, prime) {
@@ -456,6 +591,16 @@ function updateTempOnce(full, prime) {
 	}
 	else {
 		runTempList(plan.always)
+		const lz = plan.lazyIds
+		if (lz.length > 0) {
+			const onTab = player.tab, onNav = player.navTab
+			for (let i = 0; i < lz.length; i++) {
+				const L = lz[i]
+				if (L === onTab || L === onNav || !TEMP_VISIBLE_FIRST || TEMP_BACKOFF_MAX <= 1) runTempList(plan.alwaysLazy[L])
+				else runLazyList(plan.alwaysLazy[L])
+			}
+		}
+		const cosTab = player.tab, cosNav = player.navTab
 		const phase = _tempTick % TEMP_EFFECT_EVERY
 		const ids = plan.layerIds
 		for (let i = 0; i < ids.length; i++) {
@@ -465,8 +610,15 @@ function updateTempOnce(full, prime) {
 				runVisibleList(plan.tabQuads[L], phase, tmp[L])
 				runTextList(plan.textByLayer[L], tmp[L])
 			}
-			else if (TEMP_BACKOFF_MAX > 1) runAdaptiveList(plan.groupsByLayer[L][phase], L)
-			else runTempList(plan.groupsByLayer[L][phase])
+			else {
+				if (TEMP_BACKOFF_MAX > 1) runAdaptiveList(plan.groupsByLayer[L][phase], L)
+				else runTempList(plan.groupsByLayer[L][phase])
+				// cosmetic keys (style / nested tooltip): only while this layer can be seen (nav tab, embedded; the open tab is handled above)
+				if (cosmeticVisible(plan, L, cosTab, cosNav)) {
+					if (TEMP_BACKOFF_MAX > 1) runAdaptiveList(plan.cosGroups[L][phase], L)
+					else runTempList(plan.cosGroups[L][phase])
+				}
+			}
 			if (TEMP_PROFILE) _profD.eff[L] = (_profD.eff[L] || 0) + performance.now() - pe
 		}
 	}
@@ -476,11 +628,28 @@ function updateTempOnce(full, prime) {
 
 	// 2) Cosmetic keys: only a slice per tick (already done above when full)
 	if (!full) {
+		const cosTab = player.tab, cosNav = player.navTab
+		if (cosTab !== _cosTab || cosNav !== _cosNav) {
+			// a tab was opened: bring its cosmetic keys up to date right now
+			_cosTab = cosTab; _cosNav = cosNav
+			refreshCosmeticNow(plan, cosTab, cosNav)
+		}
 		const slow = plan.slow
 		const step = TEMP_SLOW_EVERY * 3
 		for (let i = (_tempTick % TEMP_SLOW_EVERY) * 3; i < slow.length; i += step) {
 			const src = slow[i], key = slow[i + 2]
 			setTempValue(slow[i + 1], key, src[key].call(src))
+		}
+		// cosmetic slow keys (function-valued style / nested tooltip): same 1-in-TEMP_SLOW_EVERY slice, but only for layers that can be seen
+		const cids = plan.cosIds
+		for (let c = 0; c < cids.length; c++) {
+			const L = cids[c]
+			const cs = plan.cosSlow[L]
+			if (cs.length === 0 || !cosmeticVisible(plan, L, cosTab, cosNav)) continue
+			for (let i = ((_tempTick + c) % TEMP_SLOW_EVERY) * 3; i < cs.length; i += step) {
+				const src = cs[i], key = cs[i + 2]
+				setTempValue(cs[i + 1], key, src[key].call(src))
+			}
 		}
 	}
 
@@ -627,7 +796,8 @@ function updateTempOnce(full, prime) {
 				"| layers:", (_prof.layers / 100).toFixed(2),
 				"| pointGen/display:", (_prof.other / 100).toFixed(2),
 				"| open tab:", player.tab,
-				"| always:", plan.always.length / 3, "cosmetic:", plan.slow.length / 3,
+				"| always:", plan.always.length / 3, "by key:", JSON.stringify(plan.always.reduce((o, v, i) => { if (i % 3 === 2) o[v] = (o[v] || 0) + 1; return o }, {})),
+				"lazy cost:", plan.lazyIds.reduce((n, L) => n + plan.alwaysLazy[L].length / 3, 0), "cosmetic:", plan.slow.length / 3,
 				"| per layer (entries):", plan.layerIds.map(L => L + ":" + plan.tabQuads[L].length / 4).join(" "))
 			const ids = plan.layerIds
 			const f = o => ids.filter(L => o[L]).map(L => L + ":" + (o[L] / 100).toFixed(3)).join(" ")

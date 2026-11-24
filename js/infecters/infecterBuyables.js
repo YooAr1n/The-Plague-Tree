@@ -19,6 +19,14 @@
 const IN_31_START = Decimal.pow(10, 10786e7)
 const IN_BITS = Array.from({ length: 16 }, (_, i) => new Decimal(i))     // stable Decimals for cost cache keys
 
+// constants that base()/scale()/exp() used to rebuild on every call (Decimals are never mutated, so sharing them is safe)
+const IN_D_4 = new Decimal(4)
+const IN_D_1_4 = new Decimal(1.4)
+const IN_D_1_05 = new Decimal(1.05)
+const IN_D_0_002 = new Decimal(0.002)
+const IN_D_0_0005 = new Decimal(0.0005)
+const IN_D_1_5 = new Decimal(1.5)
+
 const inCap = () => tmp.in.buyCap ?? BULK_INF                            // level cap shared by every infecter buyable
 const inMaxed = (id) => player.in.buyables[id].gte(inCap())
 const inFree = () => hasMilestone("in", 3)
@@ -45,13 +53,16 @@ function inBuyable(id, o) {
 
 // ---------- 31 Max Buyable: its own cost shape --------------------------------------------------------
 // log10 cost = b^x' * 1e9 + 10786e7, where x' is x after four reshaping steps (see cost / reach below)
-const in31Scale = () => {
+// all 8 results of the original float arithmetic (same operation order), built once; index = e246 | e255 << 1 | e296 << 2
+const IN_31_SCALES = Object.freeze(Array.from({ length: 8 }, (_, c) => {
     let s = 3.1
-    if (hasUpgrade("in", 246)) s -= 0.5
-    if (hasUpgrade("in", 255)) s -= 1
-    if (hasUpgrade("in", 296)) s -= 0.35
+    if (c & 1) s -= 0.5
+    if (c & 2) s -= 1
+    if (c & 4) s -= 0.35
     return new Decimal(s)
-}
+}))
+const in31Scale = () =>
+    IN_31_SCALES[(hasUpgrade("in", 246) ? 1 : 0) | (hasUpgrade("in", 255) ? 2 : 0) | (hasUpgrade("in", 296) ? 4 : 0)]
 const in31Code = () =>
     (hasUpgrade("in", 246) ? 1 : 0) | (hasUpgrade("in", 255) ? 2 : 0) | (hasUpgrade("in", 296) ? 4 : 0) | (inCh("ct", 32) ? 8 : 0)
 
@@ -70,7 +81,7 @@ function infecterBuyables() {
             start: 4e14, scale: 5, exp: 1.4,
             unlocked: () => hasMilestone("in", 0),
             base() {
-                let base = new Decimal(4)
+                let base = IN_D_4
                 if (hasUpgrade("in", 51)) base = base.add(1)
                 if (hasUpgrade("in", 62)) base = base.add(upgradeEffect("in", 62))
                 if (hasUpgrade("in", 65)) base = base.add(upgradeEffect("in", 65))
@@ -89,7 +100,7 @@ function infecterBuyables() {
             start: 1e16, scale: 100, exp: 1.4,
             unlocked: () => hasMilestone("in", 0),
             base() {
-                let base = new Decimal(1.4)
+                let base = IN_D_1_4
                 if (hasUpgrade("in", 63)) base = base.add(0.05)
                 if (hasUpgrade("in", 114)) base = base.add(0.05)
                 return base.add(tmp.in.buyables[22].effect)
@@ -104,7 +115,7 @@ function infecterBuyables() {
             start: 1e24, scale: 1e5, exp: 1.49,
             unlocked: () => hasMilestone("in", 0),
             base() {
-                let base = new Decimal(1.05)
+                let base = IN_D_1_05
                 if (hasUpgrade("in", 53)) base = base.add(0.01)
                 if (hasUpgrade("in", 136)) base = base.add(upgradeEffect("in", 136))
                 return base.add(tmp.in.buyables[23].effect)
@@ -124,7 +135,7 @@ function infecterBuyables() {
             start: "e47107", scale: 1e50, exp: 1.45,
             unlocked: () => hasUpgrade("in", 146),
             base() {
-                let base = new Decimal(4)
+                let base = IN_D_4
                 if (hasUpgrade("in", 41)) base = base.add(upgradeEffect("in", 41))
                 if (hasUpgrade("in", 226)) base = base.mul(upgradeEffect("in", 226))
                 if (hasUpgrade("in", 231)) base = base.mul(upgradeEffect("in", 231))
@@ -141,7 +152,7 @@ function infecterBuyables() {
             start: "e48903", scale: 1e120, exp: 1.45,
             unlocked: () => hasUpgrade("in", 146),
             base() {
-                let base = new Decimal(0.002)
+                let base = IN_D_0_002
                 if (hasUpgrade("in", 226)) base = base.mul(upgradeEffect("in", 226))
                 if (hasUpgrade("in", 231)) base = base.mul(upgradeEffect("in", 231))
                 return base
@@ -157,7 +168,7 @@ function infecterBuyables() {
             start: "e64377", scale: 1e250, exp: 1.53,
             unlocked: () => hasUpgrade("in", 146),
             base() {
-                let base = new Decimal(0.0005)
+                let base = IN_D_0_0005
                 if (hasUpgrade("in", 226)) base = base.mul(upgradeEffect("in", 226))
                 if (hasUpgrade("in", 231)) base = base.mul(upgradeEffect("in", 231))
                 return base
@@ -197,7 +208,7 @@ function infecterBuyables() {
                     return div
                 },
                 exp() {
-                    let exp = new Decimal(1.5)
+                    let exp = IN_D_1_5
                     if (hasUpgrade("in", 346)) exp = exp.add(tmp.in.mueff?.e5 ?? 0)
                     if (inCh("ct", 32)) {
                         exp = exp.pow(0.35).div(1.7)
@@ -261,6 +272,9 @@ function infecterBuyables() {
 //
 
 const IN_42_START = Decimal.pow(10, 34772)
+const IN_D_1_25 = new Decimal(1.25)
+const IN_D_1_002 = new Decimal(1.002)
+const IN_D_1_2 = new Decimal(1.2)
 
 function inDiseaseBuyable(id, options) {
     const b = makeBuyable("in", id, Object.assign({
@@ -338,7 +352,7 @@ function inDiseaseBuyables() {
             },
 
             base() {
-                let base = new Decimal(1.25)
+                let base = IN_D_1_25
 
                 if (hasUpgrade("in", 115)) {
                     base = base.add(0.025)
@@ -418,7 +432,7 @@ function inDiseaseBuyables() {
             title: "Disease Boost (IDB12)",
 
             scale() {
-                let s = new Decimal(1.2)
+                let s = IN_D_1_2
 
                 if (hasUpgrade("in", 185)) {
                     s = s.root(
@@ -478,7 +492,7 @@ function inDiseaseBuyables() {
             },
 
             base() {
-                let base = new Decimal(1.002)
+                let base = IN_D_1_002
 
                 if (hasUpgrade("in", 45)) {
                     base = base.add(0.005)

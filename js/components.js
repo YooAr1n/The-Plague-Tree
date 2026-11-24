@@ -1,5 +1,43 @@
 var app;
 
+// ---- Hidden #fakeHead layout spacer ---------------------------------------------------------------------
+// The spacer renders the exact same DOM as 'overlay-head' (so its height and line wrapping match what the real
+// head would produce at that spot), but from a frozen snapshot instead of the live player/tmp objects. It no
+// longer re-renders on every game tick: the snapshot is refreshed ~4x/s, and immediately when the optional
+// Dev Speed / Offline Time lines or the number of extra display lines appear/disappear.
+function overlayHeadSnapshot() {
+	const dev = !!(player.devSpeed && player.devSpeed != 1)
+	const hasOff = player.offTime !== undefined
+	const canGen = !!canGenPoints()
+	return Object.freeze({
+		dev,
+		devText: dev ? format(player.devSpeed) : "",
+		hasOff,
+		offText: hasOff ? formatTime(player.offTime.remain) : "",
+		pointsSmall: player.points.lt('1e1000'),
+		pointsText: format(player.points),
+		nameShown: player.points.lt('1e1e6'),
+		pointsName: modInfo.pointsName,
+		canGen,
+		rateText: canGen ? (tmp.other.oompsMag != 0 ? format(tmp.other.oomps) + " OOM" + (tmp.other.oompsMag < 0 ? "^OOM" : tmp.other.oompsMag > 1 ? "^" + tmp.other.oompsMag : "") + "s" : formatSmall(getPointGen())) : "",
+		things: Object.freeze((tmp.displayThings || []).slice()),
+	})
+}
+
+function overlayHeadSnapSame(a, b) {
+	for (const key in a) {
+		if (key !== "things" && a[key] !== b[key]) return false
+	}
+	const x = a.things, y = b.things
+	if (x.length !== y.length) return false
+	for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false
+	return true
+}
+
+function overlayHeadStructKey() {
+	return ((player.devSpeed && player.devSpeed != 1) ? 1 : 0) + "|" + (player.offTime !== undefined ? 1 : 0) + "|" + (tmp.displayThings ? tmp.displayThings.length : 0)
+}
+
 function loadVue() {
 	// data = a function returning the content (actually HTML)
 	Vue.component('display-text', {
@@ -663,6 +701,36 @@ function loadVue() {
 	Vue.component('tree-node', systemComponents['tree-node'])
 	Vue.component('layer-tab', systemComponents['layer-tab'])
 	Vue.component('overlay-head', systemComponents['overlay-head'])
+	// Same markup as systemComponents['overlay-head'], fed from a throttled snapshot (see overlayHeadSnapshot)
+	Vue.component('overlay-head-spacer', {
+		template: `
+		<div class="overlayThing" style="padding-bottom:7px; width: 90%; z-index: 1000; position: relative">
+		<span v-if="snap.dev" class="overlayThing">
+			<br>Dev Speed: {{snap.devText}}x<br>
+		</span>
+		<span v-if="snap.hasOff"  class="overlayThing">
+			<br>Offline Time: {{snap.offText}}<br>
+		</span>
+		<br>
+		<span v-if="snap.pointsSmall"  class="overlayThing">You have </span>
+		<h2  class="overlayThing" id="points">{{snap.pointsText}}</h2>
+		<span v-if="snap.nameShown"  class="overlayThing"> {{snap.pointsName}}</span>
+		<br>
+		<span v-if="snap.canGen"  class="overlayThing">({{snap.rateText}}/sec)</span>
+		<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-html="thing"></span></div>
+	</div>
+	`,
+		data() { return { snap: overlayHeadSnapshot() } },
+		created() {
+			const refresh = () => {
+				const next = overlayHeadSnapshot()
+				if (!overlayHeadSnapSame(this.snap, next)) this.snap = next
+			}
+			this.$watch(overlayHeadStructKey, refresh)
+			this._spacerTimer = setInterval(refresh, 250)
+		},
+		beforeDestroy() { clearInterval(this._spacerTimer) },
+	})
 	Vue.component('info-tab', systemComponents['info-tab'])
 	Vue.component('options-tab', systemComponents['options-tab'])
 	Vue.component('tooltip', systemComponents['tooltip'])

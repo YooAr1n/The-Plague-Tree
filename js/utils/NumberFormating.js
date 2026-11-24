@@ -137,7 +137,6 @@
 
   window.regularFormat = function regularFormat(numIn, precision = 3) {
     const num = toDecimal(numIn);
-    console.log(num)
     if (!num || num.mag < 0.0001) return (0).toFixed(precision);
     if (num.mag < 0.1 && precision) precision = Math.max(precision, 4);
     return num.toStringWithDecimalPlaces(precision);
@@ -410,6 +409,30 @@
 
   window.bijectiveLetters = bijectiveLetters;
 
+  // ---- speed (formatLetters / Cancer): per-alphabet constants. The glyph count of an alphabet string and the slog10 threshold that
+  // upperLetter is measured from depend only on the alphabet (LETTERS_MAX and LETTER_BASE never change), yet every uncached call rebuilt
+  // them ([...str] spread, ~8 Decimal allocations and a Decimal.pow). Same operations, same results, computed once per alphabet. ----
+  const LETTERS_MAX = 7;
+  const LETTER_BASE = 1000;
+  const _alphaBaseCache = new Map();
+  function alphabetBase(lowercaseAlphabet) {
+    let b = _alphaBaseCache.get(lowercaseAlphabet);
+    if (b === undefined) {
+      b = [...lowercaseAlphabet].length;
+      _alphaBaseCache.set(lowercaseAlphabet, b);
+    }
+    return b;
+  }
+  const _letterFloorCache = new Map();
+  function letterFloor(base) {
+    let d = _letterFloorCache.get(base);
+    if (d === undefined) {
+      d = slog10(minNumForBijectiveLength(LETTERS_MAX + 1, base).mul(Math.log10(LETTER_BASE)));
+      _letterFloorCache.set(base, d);
+    }
+    return d;
+  }
+
   window.minNumForBijectiveLength = function minNumForBijectiveLength(length, base) {
     const lengthD = toDecimal(length);
     const baseD = toDecimal(base);
@@ -441,16 +464,16 @@
       else return localeFixed(n, precision);
     }
 
-    const max_letters = 7;
+    const max_letters = LETTERS_MAX;
     const lowercaseAlphabet = String(alphabet ? alphabet[0] : "abcdefghijklmnopqrstuvwxyz");
     const uppercaseAlphabet = String(alphabet ? alphabet[1] : "ABCDEFGHIJKLMNOPQRSTUVWXYZ");
     const thirdAlphabet = String(alphabet ? alphabet[2] : "@");
-    const base = [...lowercaseAlphabet].length;
-    const letterBase = 1000;
+    const base = alphabetBase(lowercaseAlphabet);
+    const letterBase = LETTER_BASE;
     const isSmall = dec.lt(1);
 
     const value = isSmall ? dec.recip() : dec;
-    const upperLetter = slog10(value).sub(slog10(minNumForBijectiveLength(max_letters + 1, base).mul(Math.log10(letterBase)))).add(1).div(2).floor()
+    const upperLetter = slog10(value).sub(letterFloor(base)).add(1).div(2).floor()
     const thirdLetter = getBijectiveLength(upperLetter, base)
 
     if (thirdLetter.floor().gt(max_letters)) {

@@ -127,6 +127,52 @@ function refreshCasesLogs() {
 function casesLog1() { refreshCasesLogs(); return _log1 }
 function casesLog10() { refreshCasesLogs(); return _log10 }
 
+// ---------- Part 3B: constant Decimals used by hot f / in / s layer functions (built once; Decimals are never mutated) ----------
+// f layer
+const LB_F_EFF_EXP = new Decimal(15)
+const LB_F_POW_EXP = new Decimal(0.6)
+const LB_C_POW_DIL = new Decimal(0.8)
+const LB_C_POW_EXP = new Decimal(50)
+const LB_F_INT = new Decimal(308)
+const LB_C_MULT_PER = new Decimal(5)
+const LB_F_DIM_SCALING_C21 = new Decimal(100)
+const LB_F_RESET_C31 = new Decimal("e10448")
+const LB_E2E8 = new Decimal("e2e8")
+const LB_EE8 = new Decimal("ee8")
+const LB_E5E10 = new Decimal("e5e10")
+const LB_EE66 = new Decimal("ee66")
+const LB_E2E9 = new Decimal("e2e9")
+const LB_EE4 = new Decimal("ee4")
+const LB_F_GOAL_E4890 = new Decimal("e4890")
+const LB_F_GOAL_E20000 = new Decimal("e20000")
+const LB_F_GOAL_E49000 = new Decimal("e49000")
+const LB_F_GOAL_E115000 = new Decimal("e115000")
+const LB_F_GOAL_E14000 = new Decimal("e14000")
+const LB_F_GOAL_E8700 = new Decimal("e8700")
+const LB_F_GOAL_E87600 = new Decimal("e87600")
+const LB_F_GOAL_E115900 = new Decimal("e115900")
+const LB_F_GOAL_E266000 = new Decimal("e266000")
+// in layer
+const LB_IN_EFF_BASE = new Decimal(8)
+const LB_IN_DISEASE_EXP = new Decimal(1e3)
+const LB_IN_IMMUNITY_BASE = new Decimal(1000)
+const LB_EEE25 = new Decimal("eee25")
+const LB_E327 = new Decimal("e327")
+// s layer
+const LB_E2E6 = new Decimal("e2e6")
+const LB_EEE3 = new Decimal("eee3")
+const LB_EE3 = new Decimal("ee3")
+const LB_E2E3 = new Decimal("e2e3")
+const LB_E5E3 = new Decimal("e5e3")
+const LB_E15E4 = new Decimal("e15e4")
+const LB_S_SEV_EXP = new Decimal(6)
+const LB_S_SU33_BASE = new Decimal(0.0002)
+const LB_S_C11_EXP = new Decimal(0.3)
+const LB_S11_G0 = new Decimal("e78e3"), LB_S11_G1 = new Decimal("e107500"), LB_S11_G2 = new Decimal("e285000"), LB_S11_G3 = new Decimal("e3e6"), LB_S11_G4 = new Decimal("e884e4")
+const LB_S12_G0 = new Decimal("e5640"), LB_S12_G1 = new Decimal("e13600"), LB_S12_G2 = new Decimal("e86400"), LB_S12_G3 = new Decimal("e151000"), LB_S12_G4 = new Decimal("e321500")
+const LB_S21_G0 = new Decimal("e7310"), LB_S21_G1 = new Decimal("e33900"), LB_S21_G2 = new Decimal("e44480"), LB_S21_G3 = new Decimal("e63800"), LB_S21_G4 = new Decimal("e87700")
+const LB_S22_G0 = new Decimal("e990"), LB_S22_G1 = new Decimal("e2100"), LB_S22_G2 = new Decimal("e4640"), LB_S22_G3 = new Decimal("e5730"), LB_S22_G4 = new Decimal("e12590")
+
 addLayer("v", {
     name: "virus", // This is optional, only used in a few places, If absent it just uses the layer id.
     symbol: "V", // This appears on the layer's node. Default is the id with the first letter capitalized
@@ -856,6 +902,35 @@ addLayer("r", {
 });
 
 
+// ---------- getResetGain memo (u / s) ----------
+// Single-entry cache keyed on the exact (mag, layer, sign) of every Decimal input, so a hit returns precisely what
+// the bulk search would have returned for those inputs. uCostExp / sCostExp are pure functions of the level and
+// (for s) the scaling start, so nothing else can change the answer. Non-Decimal or NaN inputs never hit.
+const U_GAIN_MEMO = { k: null, out: null }
+const S_GAIN_MEMO = { k: null, out: null }
+
+function gainMemoHit(m, ds) {
+    const k = m.k
+    if (k === null) return false
+    for (let i = 0, j = 0; i < ds.length; i++, j += 3) {
+        const d = ds[i]
+        if (typeof d.mag !== "number" || d.mag !== k[j] || d.layer !== k[j + 1] || d.sign !== k[j + 2]) return false
+    }
+    return true
+}
+
+function gainMemoSet(m, ds, out) {
+    const k = []
+    for (let i = 0; i < ds.length; i++) {
+        const d = ds[i]
+        if (typeof d.mag !== "number") { m.k = null; m.out = null; return out }
+        k.push(d.mag, d.layer, d.sign)
+    }
+    m.k = k
+    m.out = out
+    return out
+}
+
 addLayer("u", {
     name: "uncoaters", // This is optional, only used in a few places, If absent it just uses the layer id.
     symbol: "U", // This appears on the layer's node. Default is the id with the first letter capitalized
@@ -878,7 +953,9 @@ addLayer("u", {
     type: "custom", // normal: cost to gain currency depends on amount gained. static: cost depends on how much you already have
     getResetGain() {
         if ((!tmp.u.canBuyMax) || tmp.u.baseAmount.lt(tmp.u.requires)) return decimalOne
-        return uBulk(tmp.u.baseAmount, player.u.points, uCostExp, tmp.u.requires.mul(tmp.u.gainMult))
+        const ins = [tmp.u.baseAmount, player.u.points, tmp.u.requires, tmp.u.gainMult]
+        if (gainMemoHit(U_GAIN_MEMO, ins)) return U_GAIN_MEMO.out
+        return gainMemoSet(U_GAIN_MEMO, ins, uBulk(tmp.u.baseAmount, player.u.points, uCostExp, tmp.u.requires.mul(tmp.u.gainMult)))
     },
     getNextAt() {
         const gain = tmp.u.canBuyMax && tmp.u.canReset ? tmp.u.resetGain : 0;
@@ -1379,13 +1456,16 @@ addLayer("s", {
             tmp.s.baseAmount.lt(tmp.s.requires))
             return decimalOne;
 
-        return sBulk(
+        const start = sScalingStart();
+        const ins = [tmp.s.baseAmount, player.s.points, tmp.s.requires, tmp.s.gainMult, start];
+        if (gainMemoHit(S_GAIN_MEMO, ins)) return S_GAIN_MEMO.out;
+        return gainMemoSet(S_GAIN_MEMO, ins, sBulk(
             tmp.s.baseAmount,
             player.s.points,
             sCostExp,
             tmp.s.requires.mul(tmp.s.gainMult),
-            sScalingStart()
-        );
+            start
+        ));
     },
     getNextAt() {
         const gain = tmp.s.canBuyMax && tmp.s.canReset ? tmp.s.resetGain : 0;
@@ -1439,7 +1519,7 @@ addLayer("s", {
         }
 
         eff = eff.pow(exp).dilate(dil)
-        if (eff.gte("e2e6")) eff = eff.log10().mul(5e3).pow(2e5)
+        if (eff.gte(LB_E2E6)) eff = eff.log10().mul(5e3).pow(2e5)
         if (hasUpgrade("f", 11)) eff = eff.mul(upgradeEffect("f", 11))
         if (hasUpgrade("f", 13)) eff = eff.mul(upgradeEffect("f", 13))
         if (hasMilestone("f", 6)) eff = eff.mul(milestoneEffect("f", 6))
@@ -1449,7 +1529,7 @@ addLayer("s", {
     effectDescription() {
         const sGain = tmp.s.effect
         let desc = "which " + pluralizeWhole(player.s.points, "produces ", "produce ", true) + layerText("h2", "s", format(sGain)) + " severity"
-        if (sGain.gte("e2e6")) desc += " (softcapped)"
+        if (sGain.gte(LB_E2E6)) desc += " (softcapped)"
         if (player.s.severity.gte(Decimal.dNumberMax) && !hasUpgrade("d", 42)) desc = desc + " and " + pluralize(tmp.s.recoveryGain, 'recovery', 'recoveries')
         desc = desc + " per second."
         return desc
@@ -1457,11 +1537,11 @@ addLayer("s", {
     sevEffect() {
         if (inChallenge("s", 11)) return decimalOne
         const x = player.s.severity
-        let exp = new Decimal(6)
+        let exp = LB_S_SEV_EXP
         if (hasUpgrade("s", 21)) exp = exp.mul(upgradeEffect("s", 21))
         if (hasUpgrade("s", 51)) exp = exp.mul(upgradeEffect("s", 51))
         let eff = x.add(1).pow(exp)
-        if (eff.gte("eee3")) eff = eff.log10().pow("e997")
+        if (eff.gte(LB_EEE3)) eff = eff.log10().pow("e997")
         return eff
     },
     sevEffectDescription() {
@@ -1475,25 +1555,27 @@ addLayer("s", {
     },
     recoveryGain() {
         let s = player.s.severity
+        const ls = s.log10()
         let recov = (s.add(10).max(10)).log2().div(1024).pow(40)
         let r = player.s.recoveries.add(1).max(1)
-        let exp = s.log10().sub(999).pow(0.3).mul(r.log10().pow(0.1))
-        let exp2 = s.log10().div(3e6).add(0.95)
-        if (s.gte("ee3")) recov = recov.pow(exp)
-        if (s.gte("e15e4")) recov = recov.dilate(exp2)
+        let exp = ls.sub(999).pow(0.3).mul(r.log10().pow(0.1))
+        let exp2 = ls.div(3e6).add(0.95)
+        if (s.gte(LB_EE3)) recov = recov.pow(exp)
+        if (s.gte(LB_E15E4)) recov = recov.dilate(exp2)
         if (hasUpgrade("d", 42)) recov = decimalZero
         return recov
     },
     recoveryEff() {
         let s = player.s.severity
+        const ls = s.log10()
         let recov = player.s.recoveries.add(1).log10().add(1).pow(40)
-        let exp = s.log10().sub(999).pow(0.15).mul(recov.log10().pow(0.2))
-        let exp2 = s.log10().sub(4999).pow(0.02)
-        let exp3 = s.log10().div(1.5e6).add(0.9)
-        if (s.gte("ee3")) recov = recov.pow(exp)
-        if (s.gte("e2e3")) recov = recov.pow(s.log10().sub(1999).pow(0.12))
-        if (s.gte("e5e3")) recov = recov.log10().pow(exp2).pow10()
-        if (s.gte("e15e4")) recov = recov.log10().pow(exp3).pow10()
+        let exp = ls.sub(999).pow(0.15).mul(recov.log10().pow(0.2))
+        let exp2 = ls.sub(4999).pow(0.02)
+        let exp3 = ls.div(1.5e6).add(0.9)
+        if (s.gte(LB_EE3)) recov = recov.pow(exp)
+        if (s.gte(LB_E2E3)) recov = recov.pow(ls.sub(1999).pow(0.12))
+        if (s.gte(LB_E5E3)) recov = recov.log10().pow(exp2).pow10()
+        if (s.gte(LB_E15E4)) recov = recov.log10().pow(exp3).pow10()
         if (hasUpgrade("d", 31)) recov = recov.pow(upgradeEffect("d", 31))
         if (hasUpgrade("d", 32)) recov = recov.pow(upgradeEffect("d", 32))
         if (hasChallenge("s", 22)) recov = recov.pow(challengeEffect("s", 22))
@@ -1821,7 +1903,7 @@ addLayer("s", {
             currencyInternalName: "severity",
             currencyLayer: "s",
             base() {
-                let base = new Decimal(0.0002)
+                let base = LB_S_SU33_BASE
                 if (hasChallenge("s", 21)) base = base.mul(tmp.s.challenges[21].rewardEffect)
                 return base
             },
@@ -2191,18 +2273,19 @@ addLayer("s", {
                 return c11
             },
             goal() {
-                if (challengeCompletions("s", 11) == 0) return new Decimal("e78e3");
-                if (challengeCompletions("s", 11) == 1) return new Decimal("e107500");
-                if (challengeCompletions("s", 11) == 2) return new Decimal("e285000");
-                if (challengeCompletions("s", 11) == 3) return new Decimal("e3e6");
-                if (challengeCompletions("s", 11) == 4) return new Decimal("e884e4");
+                const c = challengeCompletions("s", 11)
+                if (c == 0) return LB_S11_G0;
+                if (c == 1) return LB_S11_G1;
+                if (c == 2) return LB_S11_G2;
+                if (c == 3) return LB_S11_G3;
+                if (c == 4) return LB_S11_G4;
             },
             completionLimit: 5,
             rewardDescription: "Cases boost severity gain.",
             rewardEffect() {
                 const x = challengeCompletions("s", 11)
                 let dil = Decimal.div(x, 50).add(0.38)
-                let exp = new Decimal(0.3)
+                let exp = LB_S_C11_EXP
 
                 if (x >= 4) exp = Decimal.sub(0.6, Decimal.div(x, 11))
                 if (x == 5) dil = dil.add(0.007)
@@ -2226,11 +2309,12 @@ addLayer("s", {
                 return c11
             },
             goal() {
-                if (challengeCompletions("s", 12) == 0) return new Decimal("e5640");
-                if (challengeCompletions("s", 12) == 1) return new Decimal("e13600");
-                if (challengeCompletions("s", 12) == 2) return new Decimal("e86400");
-                if (challengeCompletions("s", 12) == 3) return new Decimal("e151000");
-                if (challengeCompletions("s", 12) == 4) return new Decimal("e321500");
+                const c = challengeCompletions("s", 12)
+                if (c == 0) return LB_S12_G0;
+                if (c == 1) return LB_S12_G1;
+                if (c == 2) return LB_S12_G2;
+                if (c == 3) return LB_S12_G3;
+                if (c == 4) return LB_S12_G4;
             },
             completionLimit: 5,
             rewardDescription: "Infectivity boosts death gain.",
@@ -2257,11 +2341,12 @@ addLayer("s", {
                 return c11
             },
             goal() {
-                if (challengeCompletions("s", 21) == 0) return new Decimal("e7310");
-                if (challengeCompletions("s", 21) == 1) return new Decimal("e33900");
-                if (challengeCompletions("s", 21) == 2) return new Decimal("e44480");
-                if (challengeCompletions("s", 21) == 3) return new Decimal("e63800");
-                if (challengeCompletions("s", 21) == 4) return new Decimal("e87700");
+                const c = challengeCompletions("s", 21)
+                if (c == 0) return LB_S21_G0;
+                if (c == 1) return LB_S21_G1;
+                if (c == 2) return LB_S21_G2;
+                if (c == 3) return LB_S21_G3;
+                if (c == 4) return LB_S21_G4;
             },
             completionLimit: 5,
             rewardDescription: "Deaths boost 'Discoloration' (SU33).",
@@ -2288,11 +2373,12 @@ addLayer("s", {
                 return c11
             },
             goal() {
-                if (challengeCompletions("s", 22) == 0) return new Decimal("e990");
-                if (challengeCompletions("s", 22) == 1) return new Decimal("e2100");
-                if (challengeCompletions("s", 22) == 2) return new Decimal("e4640");
-                if (challengeCompletions("s", 22) == 3) return new Decimal("e5730");
-                if (challengeCompletions("s", 22) == 4) return new Decimal("e12590");
+                const c = challengeCompletions("s", 22)
+                if (c == 0) return LB_S22_G0;
+                if (c == 1) return LB_S22_G1;
+                if (c == 2) return LB_S22_G2;
+                if (c == 3) return LB_S22_G3;
+                if (c == 4) return LB_S22_G4;
             },
             countsAs: [11, 12],
             completionLimit: 5,
@@ -3027,7 +3113,7 @@ addLayer("f", {
     exponent: 0.3, // Prestige currency exponent
     getResetGain() {
         let f = tmp.f.baseAmount
-        if (inChallenge("f", 31)) f = new Decimal("e10448")
+        if (inChallenge("f", 31)) f = LB_F_RESET_C31
         if (f.lt(tmp.f.requires)) return decimalZero
         let gain = f.div(tmp.f.requires).mul(10).log10().pow(tmp.f.exponent).pow(tmp.f.gainExp).mul(tmp.f.gainMult).pow(tmp.f.gainExp2).dilate(tmp.f.gainDil)
         return gain.floor()
@@ -3053,7 +3139,7 @@ addLayer("f", {
     },
     effect() {
         let x = player.f.best.add(1)
-        let exp = new Decimal(15)
+        let exp = LB_F_EFF_EXP
         let exp2 = decimalTwo
         if (hasUpgrade("f", 15)) exp = exp.mul(upgradeEffect("f", 15))
         if (hasUpgrade("f", 124)) {
@@ -3062,7 +3148,7 @@ addLayer("f", {
         }
 
         let eff = x.pow(x.log10().add(1).pow(1.7)).pow(exp)
-        if (eff.gte("e2e8")) eff = Decimal.pow(10, eff.div("e2e8").log10().pow(0.85)).mul("e2e8")
+        if (eff.gte(LB_E2E8)) eff = Decimal.pow(10, eff.div(LB_E2E8).log10().pow(0.85)).mul(LB_E2E8)
 
         let eff2 = x.pow(x.log10().add(1).pow(1.2)).pow(exp2)
         return [eff, eff2]
@@ -3077,15 +3163,15 @@ addLayer("f", {
     },
     fPowerEff() {
         if (inChallenge("f", 52)) return decimalOne
-        let exp = new Decimal(0.6)
+        let exp = LB_F_POW_EXP
         if (hasUpgrade("f", 62)) exp = exp.mul(upgradeEffect("f", 62))
         if (hasUpgrade("f", 161)) exp = exp.mul(upgradeEffect("f", 161))
         if (hasUpgrade("in", 144)) exp = exp.mul(upgradeEffect("in", 144))
         let eff = player.f.fPower.add(1).pow(exp)
 
-        if (eff.gte("ee8")) eff = Decimal.pow(10, eff.div("ee8").log10().pow(0.8)).mul("ee8")
-        if (eff.gte("e5e10")) eff = hasUpgrade("in", 141) ? Decimal.pow(10, eff.div("e5e10").log10().pow(0.93)).mul("e5e10") : eff.log10().div(5).pow(5e9)
-        if (eff.gte("ee66")) eff = Decimal.pow(10, eff.div("ee66").log10().pow(0.66)).mul("ee66")
+        if (eff.gte(LB_EE8)) eff = Decimal.pow(10, eff.div(LB_EE8).log10().pow(0.8)).mul(LB_EE8)
+        if (eff.gte(LB_E5E10)) eff = hasUpgrade("in", 141) ? Decimal.pow(10, eff.div(LB_E5E10).log10().pow(0.93)).mul(LB_E5E10) : eff.log10().div(5).pow(5e9)
+        if (eff.gte(LB_EE66)) eff = Decimal.pow(10, eff.div(LB_EE66).log10().pow(0.66)).mul(LB_EE66)
         return eff
     },
     fPowerEffDesc() {
@@ -3095,15 +3181,15 @@ addLayer("f", {
         return desc
     },
     cPowerEff() {
-        let dil = new Decimal(0.8)
+        let dil = LB_C_POW_DIL
         //if (hasUpgrade("Up", 73)) dil = new Decimal(8/9)
-        let exp = new Decimal(50)
+        let exp = LB_C_POW_EXP
         if (hasChallenge("f", 42)) exp = exp.mul(1.5)
         if (hasChallenge("f", 62)) exp = exp.mul(challengeEffect("f", 62))
         if (hasUpgrade("f", 167)) exp = exp.mul(upgradeEffect("f", 167))
         let eff = player.f.cPower.add(1).pow(exp)
 
-        if (eff.gte("e2e9")) eff = Decimal.pow(10, eff.div("e2e9").log10().pow(dil)).mul("e2e9")
+        if (eff.gte(LB_E2E9)) eff = Decimal.pow(10, eff.div(LB_E2E9).log10().pow(dil)).mul(LB_E2E9)
         if (false /*inChallenge("ct", 32)*/) {
             if (eff.gte("ee24")) eff = Decimal.pow(10, eff.div("ee24").log10().pow(0.9)).mul("ee24")
             if (eff.gte("ee30")) eff = eff.log10().div(1e30).pow(0.8).mul(1e30).pow10()
@@ -3144,7 +3230,7 @@ addLayer("f", {
         if (hasUpgrade("f", 166)) exp = exp.add(upgradeEffect("f", 166))
         exp = exp.add(tmp.f.buyables[102].effect)
 
-        let gain = player.f.casualty.div("ee4").add(1).max(1).log10().pow(exp).div(10000)
+        let gain = player.f.casualty.div(LB_EE4).add(1).max(1).log10().pow(exp).div(10000)
         if (hasUpgrade("f", 155)) gain = gain.mul(upgradeEffect("f", 155))
         if (hasUpgrade("f", 157)) gain = gain.mul(upgradeEffect("f", 157)[0])
         if (hasUpgrade("f", 162)) gain = gain.mul(upgradeEffect("f", 162))
@@ -3170,7 +3256,7 @@ addLayer("f", {
         return desc
     },
     int() {
-        let int = new Decimal(308)
+        let int = LB_F_INT
         //if (hasUpgrade("in", 155)) int = int.mul(upgradeEffect("in", 155))
         return int
     },
@@ -3216,7 +3302,7 @@ addLayer("f", {
         return desc
     },
     multPerCD() {
-        return new Decimal(5)
+        return LB_C_MULT_PER
     },
     cmultExp() {
         let exp = decimalOne
@@ -3247,7 +3333,7 @@ addLayer("f", {
     },
     DimScaling() {
         if (inChallenge("f", 41)) return Decimal.dNumberMax
-        if (inChallenge("f", 21)) return new Decimal(100)
+        if (inChallenge("f", 21)) return LB_F_DIM_SCALING_C21
         let scale = decimalTen
         if (hasUpgrade("f", 65)) scale = scale.sub(1)
         if (hasUpgrade("f", 73)) scale = scale.sub(1)
@@ -5835,7 +5921,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e4890")
+                return LB_F_GOAL_E4890
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5857,7 +5943,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e4890")
+                return LB_F_GOAL_E4890
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5879,7 +5965,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e4890")
+                return LB_F_GOAL_E4890
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5901,7 +5987,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e4890")
+                return LB_F_GOAL_E4890
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5924,7 +6010,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e20000")
+                return LB_F_GOAL_E20000
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5955,7 +6041,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e49000")
+                return LB_F_GOAL_E49000
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -5981,7 +6067,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e115000")
+                return LB_F_GOAL_E115000
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6007,7 +6093,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e14000")
+                return LB_F_GOAL_E14000
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6033,7 +6119,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e8700")
+                return LB_F_GOAL_E8700
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6059,7 +6145,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e87600")
+                return LB_F_GOAL_E87600
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6091,7 +6177,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e115900")
+                return LB_F_GOAL_E115900
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6123,7 +6209,7 @@ addLayer("f", {
                 return c11
             },
             goal() {
-                return new Decimal("e266000")
+                return LB_F_GOAL_E266000
             },
             onEnter() { fChallengeEnter() },
             onExit() { casualtyReset() },
@@ -6222,7 +6308,7 @@ addLayer("in", {
         if (layers[resettingLayer].row > this.row) layerDataReset(this.layer, keep)
     },
     effectBase() {
-        let eff = new Decimal(8)
+        let eff = LB_IN_EFF_BASE
         if (hasUpgrade("in", 22)) eff = eff.add(upgradeEffect("in", 22))
         if (hasUpgrade("in", 26)) eff = eff.add(upgradeEffect("in", 26)[1])
         eff = eff.mul(buyableEffect("in", 12))
@@ -6252,7 +6338,7 @@ addLayer("in", {
         if (hasUpgrade("in", 31)) exp = exp.mul(upgradeEffect("in", 31))
         if (hasUpgrade("in", 135)) exp = exp.mul(upgradeEffect("in", 135))
         let eff = player.in.infPower.add(1).dilate(0.75).pow(exp)
-        if (eff.gte("eee25")) eff = eff.log10().log10().pow(4e23).pow10()
+        if (eff.gte(LB_EEE25)) eff = eff.log10().log10().pow(4e23).pow10()
 
         let eff2 = player.in.infPower.add(1).log10().pow(1.5).mul(30).floor()
         return [eff, eff2]
@@ -6264,7 +6350,7 @@ addLayer("in", {
         return des
     },
     infDiseaseEff() {
-        let exp = new Decimal(1e3)
+        let exp = LB_IN_DISEASE_EXP
         if (hasUpgrade("in", 143)) exp = exp.mul(upgradeEffect("in", 143))
 
         let dil = decimalOne
@@ -6276,7 +6362,7 @@ addLayer("in", {
         return eff
     },
     infDiseaseGain() {
-        if (player.in.infPower.lt("e327")) return decimalZero
+        if (player.in.infPower.lt(LB_E327)) return decimalZero
         const disGainEff = tmp.in.buyables[41].effect
         let eff = player.in.infPower.add(10).log10().div(327)
         if (hasUpgrade("in", 151)) eff = eff.mul(upgradeEffect("in", 151))
@@ -6299,7 +6385,7 @@ addLayer("in", {
         return des
     },
     immunity() {
-        let i = new Decimal(1000).div(buyableEffect("in", 13))
+        let i = LB_IN_IMMUNITY_BASE.div(buyableEffect("in", 13))
         if (hasUpgrade("in", 13)) i = i.div(upgradeEffect("in", 13))
         if (hasUpgrade("in", 25)) i = i.div(upgradeEffect("in", 25))
         if (hasUpgrade("in", 33)) i = i.div(upgradeEffect("in", 33))

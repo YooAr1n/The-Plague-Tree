@@ -12,28 +12,52 @@ var _upgradeSets = {}
 var _milestoneSets = {}
 var _achievementSets = {}
 
-function ownedSetFor(store, layer, arr) {
+// The cache entry also keeps, built on first use, a Set of the owned ids as NUMBERS: a stored number stays
+// as it is, and a stored string that is the canonical text of a number ("11", but not "011" or "11x") is
+// added as that number. For a numeric id, `set.has(id) || set.has(id.toString())` is then exactly
+// `nums.has(id)`: one lookup, no toString(), no toNumber(). Any other kind of id (string, Decimal, ...)
+// keeps the original two-lookup path on the raw set, so every result stays the same.
+function ownedEntryFor(store, layer, arr) {
 	const n = arr.length
 	let c = store[layer]
 	if (c === undefined || c.arr !== arr || c.n !== n || c.last !== arr[n - 1]) {
-		c = store[layer] = { arr: arr, n: n, last: arr[n - 1], set: new Set(arr) }
+		c = store[layer] = { arr: arr, n: n, last: arr[n - 1], set: new Set(arr), nums: null }
 	}
-	return c.set
+	return c
+}
+
+function ownedSetFor(store, layer, arr) {
+	return ownedEntryFor(store, layer, arr).set
+}
+
+function ownedNumKeys(c) {
+	const nums = new Set()
+	for (const v of c.set) {
+		if (typeof v === "number") nums.add(v)
+		else if (typeof v === "string") {
+			const x = Number(v)
+			if (String(x) === v) nums.add(x)
+		}
+	}
+	return c.nums = nums
+}
+
+function ownsId(store, layer, arr, id) {
+	const c = ownedEntryFor(store, layer, arr)
+	if (typeof id === "number") return (c.nums !== null ? c.nums : ownedNumKeys(c)).has(id)
+	return c.set.has(toNumber(id)) || c.set.has(id.toString())
 }
 
 function hasUpgrade(layer, id) {
-	const set = ownedSetFor(_upgradeSets, layer, player[layer].upgrades)
-	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
+	return (ownsId(_upgradeSets, layer, player[layer].upgrades, id) && !tmp[layer].deactivated)
 }
 
 function hasMilestone(layer, id) {
-	const set = ownedSetFor(_milestoneSets, layer, player[layer].milestones)
-	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
+	return (ownsId(_milestoneSets, layer, player[layer].milestones, id) && !tmp[layer].deactivated)
 }
 
 function hasAchievement(layer, id) {
-	const set = ownedSetFor(_achievementSets, layer, player[layer].achievements)
-	return ((set.has(toNumber(id)) || set.has(id.toString())) && !tmp[layer].deactivated)
+	return (ownsId(_achievementSets, layer, player[layer].achievements, id) && !tmp[layer].deactivated)
 }
 
 function hasChallenge(layer, id) {

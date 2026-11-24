@@ -101,6 +101,7 @@ function makeBuyable(layer, id, o) {
         title: o.title,
         scalebase() { return getScale() },
         cost: costAt,
+        lazyCost: true, // temp.js: tmp's copy of this cost may back off on layers that aren't on screen (buying reads costAt itself)
         base: o.base,
         extra: o.extra || (() => decimalZero),
         total() {

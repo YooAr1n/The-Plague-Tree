@@ -550,14 +550,21 @@ function setUpdateRate(value) {
 }
 
 // Visible tab: tick at the chosen update rate, aligned to display frames.
-var lastTickStamp = 0
+// Retain fractional frame time so high-refresh displays do not run below the target rate.
+var lastFrameStamp = 0
+var updateAccumulator = 0
 function frameLoop(stamp) {
 	requestAnimationFrame(frameLoop)
 	if (document.hidden) return
+	updateAccumulator += Math.max(0, stamp - lastFrameStamp)
+	lastFrameStamp = stamp
 	const interval = 1000 / getUpdateRate()
 	// 1 ms tolerance because frame timestamps jitter slightly
-	if (stamp - lastTickStamp >= interval - 1) {
-		lastTickStamp = stamp
+	if (updateAccumulator >= interval - 1) {
+		// Keep only fractional remainder; missed whole intervals still produce at most one tick per frame.
+		updateAccumulator -= interval
+		if (updateAccumulator < 0) updateAccumulator = 0
+		else if (updateAccumulator >= interval) updateAccumulator %= interval
 		tick()
 	}
 }

@@ -192,7 +192,7 @@ function makeCasualRepInterval() {
             if (player.f.casuals.lte(0)) return decimalOne             // log10(0) is undefined: never compare it
             const lc = player.f.casuals.log10()                        // one log instead of building 10^int * 1.8
             if (lc.lt(int.add(CR_LOG_1_8))) return decimalOne
-            const base = hasUpgrade("f", 184) ? upgradeEffect("f", 184) : new Decimal(1.2)
+            const base = hasUpgrade("f", 184) ? upgradeEffect("f", 184) : CAS_BASE_DEFAULT
             return Decimal.pow(base, lc.sub(int).div(int)).mul(10)
         },
         interval() { return tmp.f.buyables[92].effect.mul(tmp.f.buyables[92].scale) },
@@ -311,19 +311,18 @@ function makeCasualRepBoosts() {
 // =====================================================================================================
 const virusGainPricing = makePowerPricing({ p: 1.2, start: 1e45, base: decimalTen })
 const virusExpPricing = makePowerPricing({ p: 1.3, start: 1e55, base: 30 })
+const SELF_BOOSTER_BASE = new Decimal(1e6)
 const selfBoosterBase = () => {
-    const b = new Decimal(1e6)
+    const b = SELF_BOOSTER_BASE
     return hasUpgrade("in", 34) ? b.div(upgradeEffect("in", 34)) : b
 }
 const selfBoosterPricing = makePowerPricing({ p: 1.5, start: 2.7e72, base: selfBoosterBase })
 
 const virusFree = () => hasMilestone("in", 0)
-const selfBoosterSoftStart = () => {
-    let s = 100
-    if (hasUpgrade("in", 34)) s += 400
-    if (hasUpgrade("in", 56)) s += 1000
-    return new Decimal(s)
-}
+// the four possible soft starts (100, +400 with e34, +1000 with e56), built once; index = (e34 ? 1 : 0) | (e56 ? 2 : 0)
+const SELF_BOOSTER_SOFT_START = Object.freeze([new Decimal(100), new Decimal(500), new Decimal(1100), new Decimal(1500)])
+const selfBoosterSoftStart = () =>
+    SELF_BOOSTER_SOFT_START[(hasUpgrade("in", 34) ? 1 : 0) | (hasUpgrade("in", 56) ? 2 : 0)]
 
 // the three virus buyables share everything except cost, base and effect
 function makeVirusBuyable(id, o) {
@@ -385,13 +384,15 @@ function makeVirusGain() {
     })
 }
 
+const VIRUS_EXP_BASE = new Decimal(0.15)
+
 function makeVirusExponent() {
     return makeVirusBuyable(102, {
         title: "Virus Exponent (CVB12)",
         pricing: virusExpPricing,
         unlocked() { return hasUpgrade("f", 173) },
         base() {
-            let base = new Decimal(0.15)
+            let base = VIRUS_EXP_BASE
             if (hasUpgrade("f", 187)) base = base.add(upgradeEffect("f", 187))
             return base
         },
