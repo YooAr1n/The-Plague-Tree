@@ -63,3 +63,5 @@ h1, h2, h3, b, input {
 		background-position: 400% 0%;
 	}
 }
+
+#points, .overlayThing { font-variant-numeric: tabular-nums; }

@@ -12,33 +12,39 @@ function retrieveCanvasData() {
 	return true;
 }
 
+var _lastCanvasW = 0, _lastCanvasH = 0;
 function resizeCanvas() {
-	if (!retrieveCanvasData()) return
-	canvas.width = 0;
-    canvas.height = 0;
-	canvas.width  = window.innerWidth;
-	canvas.height = window.innerHeight;
-		drawTree();
+if (!retrieveCanvasData()) return
+const w = window.innerWidth, h = window.innerHeight;
+if (w !== _lastCanvasW || h !== _lastCanvasH || canvas.width !== w || canvas.height !== h) {
+canvas.width = w;
+canvas.height = h;
+_lastCanvasW = w;
+_lastCanvasH = h;
+}
+drawTree();
 }
 
 
 var colors_theme
 
 function drawTree() {
-	if (!retrieveCanvasData()) return;
-	ctx.clearRect(0, 0, canvas.width, canvas.height);
-	for (layer in layers){
-		if (tmp[layer].layerShown == true && tmp[layer].branches){
-			for (branch in tmp[layer].branches)
-				{
-					drawTreeBranch(layer, tmp[layer].branches[branch])
-				}
-		}
-		drawComponentBranches(layer, tmp[layer].upgrades, "upgrade-")
-		drawComponentBranches(layer, tmp[layer].buyables, "buyable-")
-		drawComponentBranches(layer, tmp[layer].clickables, "clickable-")
-
-	}
+if (!retrieveCanvasData()) return;
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+const showTree = (player.navTab === "tree-tab" || player.tab === "tree-tab" || !options.forceOneTab);
+for (layer in layers){
+if (showTree && tmp[layer].layerShown == true && tmp[layer].branches){
+for (branch in tmp[layer].branches)
+{
+drawTreeBranch(layer, tmp[layer].branches[branch])
+}
+}
+if (layer === player.tab || layer === player.navTab) {
+drawComponentBranches(layer, tmp[layer].upgrades, "upgrade-")
+drawComponentBranches(layer, tmp[layer].buyables, "buyable-")
+drawComponentBranches(layer, tmp[layer].clickables, "clickable-")
+}
+}
 }
 
 function drawComponentBranches(layer, data, prefix) {
