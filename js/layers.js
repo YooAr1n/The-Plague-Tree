@@ -952,10 +952,31 @@ addLayer("u", {
     baseAmount() { return player.i.points }, // Get the current amount of baseResource
     type: "custom", // normal: cost to gain currency depends on amount gained. static: cost depends on how much you already have
     getResetGain() {
-        if ((!tmp.u.canBuyMax) || tmp.u.baseAmount.lt(tmp.u.requires)) return decimalOne
-        const ins = [tmp.u.baseAmount, player.u.points, tmp.u.requires, tmp.u.gainMult]
-        if (gainMemoHit(U_GAIN_MEMO, ins)) return U_GAIN_MEMO.out
-        return gainMemoSet(U_GAIN_MEMO, ins, uBulk(tmp.u.baseAmount, player.u.points, uCostExp, tmp.u.requires.mul(tmp.u.gainMult)))
+        if ((!tmp.u.canBuyMax) || tmp.u.baseAmount.lt(tmp.u.requires))
+            return decimalOne;
+
+        const ins = [
+            tmp.u.baseAmount,
+            player.u.points,
+            tmp.u.requires,
+            tmp.u.gainMult
+        ];
+
+        if (gainMemoHit(U_GAIN_MEMO, ins))
+            return U_GAIN_MEMO.out;
+
+        return gainMemoSet(
+            U_GAIN_MEMO,
+            ins,
+            uBulk(
+                tmp.u.baseAmount,
+                player.u.points,
+                {
+                    requires: tmp.u.requires,
+                    gainMult: tmp.u.gainMult,
+                }
+            )
+        );
     },
     getNextAt() {
         const gain = tmp.u.canBuyMax && tmp.u.canReset ? tmp.u.resetGain : 0;
@@ -1452,20 +1473,38 @@ addLayer("s", {
     baseAmount() { return player.i.points }, // Get the current amount of baseResource
     type: "custom", // normal: cost to gain currency depends on amount gained. static: cost depends on how much you already have
     getResetGain() {
-        if (!tmp.s.canBuyMax ||
-            tmp.s.baseAmount.lt(tmp.s.requires))
+        if (
+            !tmp.s.canBuyMax ||
+            tmp.s.baseAmount.lt(tmp.s.requires)
+        )
             return decimalOne;
 
         const start = sScalingStart();
-        const ins = [tmp.s.baseAmount, player.s.points, tmp.s.requires, tmp.s.gainMult, start];
-        if (gainMemoHit(S_GAIN_MEMO, ins)) return S_GAIN_MEMO.out;
-        return gainMemoSet(S_GAIN_MEMO, ins, sBulk(
+
+        const ins = [
             tmp.s.baseAmount,
             player.s.points,
-            sCostExp,
-            tmp.s.requires.mul(tmp.s.gainMult),
+            tmp.s.requires,
+            tmp.s.gainMult,
             start
-        ));
+        ];
+
+        if (gainMemoHit(S_GAIN_MEMO, ins))
+            return S_GAIN_MEMO.out;
+
+        return gainMemoSet(
+            S_GAIN_MEMO,
+            ins,
+            sBulk(
+                tmp.s.baseAmount,
+                player.s.points,
+                {
+                    requires: tmp.s.requires,
+                    gainMult: tmp.s.gainMult,
+                    start,
+                }
+            )
+        );
     },
     getNextAt() {
         const gain = tmp.s.canBuyMax && tmp.s.canReset ? tmp.s.resetGain : 0;
@@ -6376,6 +6415,7 @@ addLayer("in", {
         return eff
     },
     infDiseaseDesc() {
+        if (player.tab !== "in" && !(tmp.other && tmp.other.splitScreen)) return tmp.in.infDiseaseDesc || ""
         const x = player.in.infDisease
         const eff = tmp.in.infDiseaseEff
         const gain = tmp.in.infDiseaseGain

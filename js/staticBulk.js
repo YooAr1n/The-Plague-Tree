@@ -123,28 +123,44 @@ window.makeStaticBulkLegacy = function () {
 window.makeStaticBulk = function () {
     const legacy = window.makeStaticBulkLegacy();
     let lastOff = 0;
+    let lastHugeLo = null;
+    let lastHugeHi = null;
 
-    // Same answer as the old search (largest affordable level - owned + 1), reached in ~5 cost evaluations
-    // instead of ~95 when the answer is close to `owned` (the usual case with auto-buy every tick).
+    // Fast exact search for owned > 1e14: reuses previous [lo, hi] bracket in 2 probes when unchanged,
+    // otherwise narrows in <=16 geometric bisection steps in log10 space.
     function hugeSearch(money, owned, ok, T) {
-        const lg = owned.log10();
-        let lo = owned, hi = null;
-        let rel = 4.4e-16;
-        for (let i = 0; i < 400 && hi === null; i++) {
-            const probe = lg.mul(1 + rel).pow10();
-            if (probe.lte(lo)) { rel *= 2; continue; }       // step too small to change the value yet
-            if (ok(probe)) { lo = probe; rel *= 8; }
-            else hi = probe;
+        if (lastHugeLo !== null && lastHugeHi !== null && lastHugeLo.gte(owned) && lastHugeHi.gt(lastHugeLo)) {
+            if (ok(lastHugeLo) && !ok(lastHugeHi)) {
+                // Verify bracket is already tight (within 1e-12 relative in log10)
+                const lgA = lastHugeLo.log10(), lgB = lastHugeHi.log10();
+                if (lgB.sub(lgA).lte(lgA.mul(1e-12))) {
+                    return lastHugeLo.sub(owned).add(1);
+                }
+            }
         }
-        if (hi === null) return null;
-        for (let i = 0; i < 2048; i++) {
-            let mid;
-            if (lo.gt(0) && hi.div(lo).gt(1e12)) mid = lo.log10().add(hi.log10()).div(2).pow10();
-            else mid = lo.add(hi.sub(lo).div(2));
+
+        let hi = T.max(1);
+        if (hi.lte(owned)) return decimalOne;
+        if (ok(hi)) return null;
+
+        let lo = owned;
+        if (lastHugeLo !== null && lastHugeLo.gt(lo) && lastHugeLo.lt(hi) && ok(lastHugeLo)) lo = lastHugeLo;
+        if (lastHugeHi !== null && lastHugeHi.gt(lo) && lastHugeHi.lt(hi) && !ok(lastHugeHi)) hi = lastHugeHi;
+
+        let lgLo = lo.log10();
+        let lgHi = hi.log10();
+
+        for (let i = 0; i < 18; i++) {
+            const midLg = lgLo.mul(lgHi).sqrt();
+            if (midLg.lte(lgLo) || midLg.gte(lgHi)) break;
+            const mid = midLg.pow10();
             if (mid.lte(lo) || mid.gte(hi)) break;
-            if (ok(mid)) lo = mid; else hi = mid;
-            if (hi.sub(lo).lte(1)) break;
+            if (ok(mid)) { lo = mid; lgLo = midLg; }
+            else { hi = mid; lgHi = midLg; }
         }
+
+        lastHugeLo = lo;
+        lastHugeHi = hi;
         return lo.sub(owned).add(1);
     }
 
@@ -231,5 +247,52 @@ function sCostExp(x, start) {
 
     return e;
 }
-const uBulk = makeStaticBulk()
-const sBulk = makeStaticBulk()
+const uBulkSearch = makeStaticBulk();
+const sBulkSearch = makeStaticBulk();
+
+function resolveBulkArgs(expOrOpts, multArg, startArg) {
+    if (expOrOpts && typeof expOrOpts === "object" && !(expOrOpts instanceof Decimal)) {
+        const req = expOrOpts.requires instanceof Decimal ? expOrOpts.requires : new Decimal(expOrOpts.requires ?? 1);
+        const gm = expOrOpts.gainMult instanceof Decimal ? expOrOpts.gainMult : new Decimal(expOrOpts.gainMult ?? 1);
+        const st = expOrOpts.start == null ? null : (expOrOpts.start instanceof Decimal ? expOrOpts.start : new Decimal(expOrOpts.start));
+        return { mult: req.mul(gm), start: st };
+    }
+    return { mult: multArg, start: startArg };
+}
+
+function uBulk(money, owned, expOrOpts, multArg) {
+    const { mult } = resolveBulkArgs(expOrOpts, multArg, null);
+    if (money.lte(0) || mult.lte(0)) return decimalOne;
+    if (owned.gt(1e14)) {
+        const T = money.log10().sub(mult.log10());
+        if (uCostExp(owned).gt(T)) return decimalOne;
+        let y = T.div(10).root(3.2).add(30);
+        if (y.lt(1e20)) {
+            const fy = y.pow(1.9).mul(8).add(y.sub(30).pow(3.2).mul(10)).sub(T);
+            const dfy = y.pow(0.9).mul(15.2).add(y.sub(30).pow(2.2).mul(32));
+            y = y.sub(fy.div(dfy));
+        }
+        const start = (typeof STATIC_SCALE_STARTS !== "undefined" && STATIC_SCALE_STARTS.u) ? STATIC_SCALE_STARTS.u() : 1;
+        if (owned.gte(start)) {
+            let g = y.mul(Decimal.pow(start, 2)).root(3);
+            if (g.gte(1e34)) g = g.div(1e34).root(5).mul(1e34);
+            if (uCostExp(g).gt(T)) g = g.mul(1 - 2.3e-16);
+            return g.gt(owned) ? g.sub(owned).add(1) : decimalOne;
+        }
+    }
+    return uBulkSearch(money, owned, uCostExp, mult);
+}
+
+function sBulk(money, owned, expOrOpts, multArg, startArg) {
+    let { mult, start } = resolveBulkArgs(expOrOpts, multArg, startArg);
+    if (start == null) start = sScalingStart();
+    if (money.lte(0) || mult.lte(0)) return decimalOne;
+    if (owned.gt(1e14)) {
+        const T = money.log10().sub(mult.log10());
+        if (sCostExp(owned, start).gt(T)) return decimalOne;
+        let x = T.div(S_COST_EXP_MULT).log(S_COST_SCALE_BASE).add(start);
+        if (sCostExp(x, start).gt(T)) x = x.mul(1 - 2.3e-16);
+        return x.gt(owned) ? x.sub(owned).add(1) : decimalOne;
+    }
+    return sBulkSearch(money, owned, sCostExp, mult, start);
+}
