@@ -65,6 +65,10 @@ const TEMP_HIDDEN_MIN_EVERY = 2
 const TEMP_LAYER_SAFETY = 8 // layers with own-points-dependent gain (static / custom bulk layers like U and S): safety refresh interval. They
                              // otherwise refresh the moment something they depend on changes (see below), not on a timer.
 const TEMP_UNOWNED_EVERY = 4  // hidden layers: the effect of an upgrade you don't own yet is only recomputed every N ticks (every tick once owned, and always on the open tab)
+// Upgrades that are locked (tmp unlocked === false) AND not owned have their `effect` skipped completely (open tab and hidden layers).
+// `unlocked` itself is never skipped. The moment an upgrade is no longer locked (or the layer's tab is rebuilt after a full pass) its
+// effect is evaluated on that very tick (see sk in runAdaptiveList). Owned upgrades are never skipped. false = old behaviour.
+const TEMP_SKIP_LOCKED = true
 const TEMP_PROFILE = false
 
 // Points per second as of the last tick, for functions that run inside updateTemp (challenge "cp" etc.).
@@ -354,6 +358,7 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx, inStyle) {
 				}
 				if (!cos) (grp.meta || (grp.meta = [])).push(upId)
 				ctx.tabQuads[ctx.cur].push(layerData, tmpData, item, g)
+				ctx.tabUp[ctx.cur].push(upId)
 			}
 		}
 	}
@@ -361,13 +366,14 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx, inStyle) {
 
 function makeTempPlan() {
 	const ctx = {
-		all: [], core: [], always: [], alwaysLazy: {}, slow: [], textByLayer: {},
+		all: [], core: [], always: [], alwaysLazy: {}, slow: [], textByLayer: {}, tabUp: {},
 		groupsByLayer: {}, tabQuads: {}, layerIds: Object.keys(funcs),
 		owners: new Map(), counts: new Array(TEMP_EFFECT_EVERY).fill(0), cur: null,
 		cosAll: {}, cosSlow: {}, cosGroups: {}
 	}
 	for (const L of ctx.layerIds) {
 		ctx.tabQuads[L] = []
+		ctx.tabUp[L] = [] // per tabQuads entry: the upgrade id when the entry is an upgrade's effect, else null
 		ctx.textByLayer[L] = []
 		ctx.alwaysLazy[L] = []
 		ctx.groupsByLayer[L] = []
@@ -386,6 +392,7 @@ function makeTempPlan() {
 	for (const L of ctx.layerIds) {
 		for (const g of ctx.groupsByLayer[L]) {
 			g.iv = new Uint8Array(g.length / 3).fill(1) // evaluate every iv ticks
+			g.sk = new Uint8Array(g.length / 3).fill(1) // 1 = evaluate at once the next time the owner is not a locked, unowned upgrade (TEMP_SKIP_LOCKED)
 			g.st = new Uint8Array(g.length / 3)         // consecutive unchanged evaluations
 			ctx.adaptive.push(g)
 		}
@@ -448,9 +455,17 @@ function runLazyList(list) {
 
 // For the layer whose tab is open: run this tick's group, plus everything that is currently visible
 // (the layer's own functions and every owner that isn't hidden by unlocked === false)
-function runVisibleList(q, phase, layerTmp) {
+function runVisibleList(q, phase, layerTmp, up, L) {
+	let owned = null
 	for (let i = 0; i < q.length; i += 4) {
 		const dst = q[i + 1]
+		if (TEMP_SKIP_LOCKED && up !== undefined) {
+			const id = up[i >> 2]
+			if (id !== null && dst.unlocked === false) {
+				if (owned === null) owned = ownedUpgrades(L)
+				if (!owned.has(id)) continue // locked and not owned: nothing on screen or in the game reads it yet
+			}
+		}
 		if (q[i + 3] === phase || dst === layerTmp || dst.unlocked !== false) {
 			const src = q[i], key = q[i + 2]
 			setTempValue(dst, key, src[key].call(src))
@@ -475,20 +490,35 @@ function ownedUpgrades(L) {
 const _emptySet = new Set()
 
 function runAdaptiveList(list, L) {
-	const iv = list.iv, st = list.st, meta = list.meta
+	const iv = list.iv, st = list.st, meta = list.meta, sk = list.sk
 	const tick = _tempTick
 	let owned = null
 	for (let i = 0, e = 0; i < list.length; i += 3, e++) {
 		// Both checks only decide whether to skip this entry, so their order doesn't change which entries run.
 		// The integer step check is the cheap one and skips most entries, so it goes first.
-		let step = iv[e]
-		if (step < TEMP_HIDDEN_MIN_EVERY) step = TEMP_HIDDEN_MIN_EVERY
-		if (step > 1 && (tick + e) % step !== 0) continue
-		if (meta !== undefined) {
-			const up = meta[e]
-			if (up !== null) {
-				if (owned === null) owned = ownedUpgrades(L)
-				if (!owned.has(up) && (tick + e) % TEMP_UNOWNED_EVERY !== 0) continue
+		// Locked + unowned upgrade effect: skipped entirely (unlocked is a different entry and is never skipped).
+		// The tick it is no longer locked it is evaluated immediately, bypassing the cadence checks below.
+		let force = false
+		if (TEMP_SKIP_LOCKED && meta !== undefined && sk !== undefined) {
+			const upId = meta[e]
+			if (upId !== null) {
+				if (list[i + 1].unlocked === false) {
+					if (owned === null) owned = ownedUpgrades(L)
+					if (!owned.has(upId)) { sk[e] = 1; continue }
+				}
+				else if (sk[e] === 1) { sk[e] = 0; force = true }
+			}
+		}
+		if (!force) {
+			let step = iv[e]
+			if (step < TEMP_HIDDEN_MIN_EVERY) step = TEMP_HIDDEN_MIN_EVERY
+			if (step > 1 && (tick + e) % step !== 0) continue
+			if (meta !== undefined) {
+				const up = meta[e]
+				if (up !== null) {
+					if (owned === null) owned = ownedUpgrades(L)
+					if (!owned.has(up) && (tick + e) % TEMP_UNOWNED_EVERY !== 0) continue
+				}
 			}
 		}
 		const src = list[i], key = list[i + 2]
@@ -512,6 +542,7 @@ function resetBackoff(plan) {
 	for (let i = 0; i < a.length; i++) {
 		a[i].iv.fill(1)
 		a[i].st.fill(0)
+		if (a[i].sk !== undefined) a[i].sk.fill(1)
 	}
 }
 
@@ -608,7 +639,7 @@ function updateTempOnce(full, prime) {
 			const L = ids[i]
 			const pe = TEMP_PROFILE ? performance.now() : 0
 			if (L === tab) {
-				runVisibleList(plan.tabQuads[L], phase, tmp[L])
+				runVisibleList(plan.tabQuads[L], phase, tmp[L], plan.tabUp[L], L)
 				runTextList(plan.textByLayer[L], tmp[L])
 			}
 			else {
