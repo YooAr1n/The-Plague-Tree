@@ -145,6 +145,6 @@ function autoBuyBuyables(layer, diff, enabled = true, order) {
     for (let i = 0; i < ids.length; i++) {
         const id = ids[i]
         const tb = tmp[layer].buyables[id]
-        if (fns[id] && tb && tb.unlocked) fns[id](max)
+        if (fns[id] && tb && tb.unlocked && tb.canAfford) fns[id](max)
     }
 }

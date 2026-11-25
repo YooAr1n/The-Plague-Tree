@@ -3096,7 +3096,7 @@ function autoBuyCVBuyables(diff) {
     const max = Decimal.mul(tmp.f.bulk, ticks)            // offline time is handled in one pass
     for (let i = 0; i < CVB_IDS.length; i++) {
         const id = CVB_IDS[i]
-        if (tmp.f.buyables[id].unlocked) layers.f.buyables[id].buyMax(max)
+        if (tmp.f.buyables[id].unlocked && tmp.f.buyables[id].canAfford) layers.f.buyables[id].buyMax(max)
     }
 }
 
@@ -3475,16 +3475,16 @@ addLayer("f", {
         // casuals first: an error in an autobuyer below can no longer stop them from growing
         casualReplicate(diff)
 
-        // ---- autobuyers ----
-        if (f.cmultauto) layers.f.buyables[34].buyMax()
+        // ---- autobuyers (60 FPS; skip buyMax when canAfford is false) ----
+        if (f.cmultauto && t.buyables[34].canAfford) layers.f.buyables[34].buyMax()
         if (f.cdauto) casualtyMaxAll()
-        if (f.crbauto) layers.f.buyables[93].buyMax()
+        if (f.crbauto && t.buyables[93].canAfford) layers.f.buyables[93].buyMax()
         if (f.rbauto) {
             if (hasUpgrade("f", 181)) f.cboosts = t.buyables[93].effect
             else if (t.clickables[52].canClick) layers.f.clickables[52].onClick()
         }
-        if (f.iauto) layers.f.buyables[92].buy()
-        if (f.rmultauto) layers.f.buyables[91].buyMax()
+        if (f.iauto && t.buyables[92].canAfford) layers.f.buyables[92].buy()
+        if (f.rmultauto && t.buyables[91].canAfford) layers.f.buyables[91].buyMax()
         fatalityAutobuyers(diff)
         autoBuyCVBuyables(diff)
     },
