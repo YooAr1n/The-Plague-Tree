@@ -1,3 +1,10 @@
+const VU13_PW_0 = new Decimal(0.5), VU13_PW_1 = new Decimal(0.8), VU13_PW_2 = new Decimal(10 / 11), VU13_PW_3 = new Decimal(5 / 6), VU13_PW_4 = new Decimal(0.8);
+// Pre-allocated Decimal constants & softcap arrays (avoids per-tick string parsing & array churn)
+const VU12_SC_START = Object.freeze([new Decimal("ee4"), new Decimal("ee10"), new Decimal("ee50"), new Decimal("eee3")]);
+const VU13_SC_BASE = [Decimal.dNumberMax, new Decimal("e2370"), new Decimal("e25e8"), new Decimal("ee14"), new Decimal("ee50"), new Decimal("eee3")];
+const VU21_SC_START = Object.freeze([new Decimal("ee5"), new Decimal("ee16"), new Decimal("ee90"), new Decimal("eee3")]);
+const SC_E5E12 = new Decimal("e5e12"), SC_EE19 = new Decimal("ee19"), SC_EE24 = new Decimal("ee24"), SC_EE45 = new Decimal("ee45"), SC_EE200 = new Decimal("ee200");
+const SC_EE3E20 = new Decimal("ee3e20"), SC_EEE32 = new Decimal("eee32"), SC_EEE20 = new Decimal("eee20");
 // ---------- Shared constants & helpers (avoid allocating Decimals / recomputing logs every tick) ----------
 const D2 = decimalTwo
 const D_HALF = new Decimal(0.5)
@@ -234,12 +241,7 @@ addLayer("v", {
             title: "Infection (VU12)",
             description: "Multiply cases gain.",
             cost: decimalTwo,
-            softcapStart() {
-                let start = [new Decimal("ee4"), new Decimal("ee10"), new Decimal("ee50"),
-                new Decimal("eee3")
-                ]
-                return start
-            },
+            softcapStart() { return VU12_SC_START },
             base() {
                 let base = D2.add(tmp.r.effect[1]) // VU12 base is increased by R layer effect
                 if (hasUpgrade("i", 21)) base = base.add(upgradeEffect("i", 21))
@@ -286,14 +288,9 @@ addLayer("v", {
             description: "Multiply cases gain based on virus points.",
             cost: new Decimal(5),
             softcapStart() {
-                let start = [Decimal.dNumberMax, new Decimal("e2370"), new Decimal("e25e8"),
-                new Decimal("ee14"), new Decimal("ee50"), new Decimal("eee3")
-                ]
-                if (hasUpgrade("u", 12)) {
-                    for (let i = 0; i < start.length; i++) {
-                        start[i] = start[i].mul(upgradeEffect("u", 12))
-                    }
-                }
+                const start = new Array(6)
+                const mult = hasUpgrade("u", 12) ? upgradeEffect("u", 12) : null
+                for (let i = 0; i < 6; i++) start[i] = mult ? VU13_SC_BASE[i].mul(mult) : VU13_SC_BASE[i]
                 if (inChallenge("u", 22)) {
                     start[0] = decimalOne
                     start[1] = decimalOne
@@ -301,10 +298,11 @@ addLayer("v", {
                 return start
             },
             softcapPower() {
-                let power = [new Decimal(0.5), new Decimal(0.8), new Decimal(10 / 11), new Decimal(5 / 6), new Decimal(0.8)]
+                const power = [VU13_PW_0, VU13_PW_1, VU13_PW_2, VU13_PW_3, VU13_PW_4]
                 if (hasChallenge("u", 22)) {
-                    power[0] = power[0].root(tmp.u.challenges[22].rewardEffect)
-                    power[1] = power[1].root(tmp.u.challenges[22].rewardEffect)
+                    const rw = tmp.u.challenges[22].rewardEffect
+                    power[0] = power[0].root(rw)
+                    power[1] = power[1].root(rw)
                 }
                 return power
             },
@@ -336,12 +334,7 @@ addLayer("v", {
             title: "Self-Boost (VU21)",
             description: "Multiply cases gain based on cases.",
             cost: decimalTen,
-            softcapStart() {
-                let start = [new Decimal("ee5"), new Decimal("ee16"),
-                new Decimal("ee90"), new Decimal("eee3")
-                ]
-                return start
-            },
+            softcapStart() { return VU21_SC_START },
             effect() {
                 const base = casesLog1().sqr().add(2)
                 const start = tmp.v.upgrades[21].softcapStart
@@ -2684,8 +2677,8 @@ addLayer("d", {
                 if (hasUpgrade("f", 31)) exp = exp.mul(upgradeEffect("f", 31))
                 let eff = casesLog1().pow(0.1).add(1).pow(exp)
 
-                if (eff.gte("ee3e20")) eff = eff.div("ee3e20").log10().log10().pow(0.95).pow10().pow10().mul("ee3e20")
-                if (eff.gte("eee32")) eff = eff.div("eee32").log10().log10().pow(0.9).pow10().pow10().mul("eee32")
+                if (eff.gte(SC_EE3E20)) eff = eff.div(SC_EE3E20).log10().log10().pow(0.95).pow10().pow10().mul(SC_EE3E20)
+                if (eff.gte(SC_EEE32)) eff = eff.div(SC_EEE32).log10().log10().pow(0.9).pow10().pow10().mul(SC_EEE32)
                 return eff
             },
             effectDisplay() {
@@ -2700,7 +2693,7 @@ addLayer("d", {
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
                 let eff = player.d.points.add(1).pow(20)
-                if (eff.gte("eee20")) eff = eff.div("eee20").log10().log10().pow(0.95).pow10().pow10().mul("eee20")
+                if (eff.gte(SC_EEE20)) eff = eff.div(SC_EEE20).log10().log10().pow(0.95).pow10().pow10().mul(SC_EEE20)
                 return eff
             },
             effectDisplay() {
@@ -3900,11 +3893,11 @@ addLayer("f", {
             cost: new Decimal(200),
             effect() {
                 let eff = challengeEffect("s", 11).pow(0.2)
-                if (eff.gte("e5e12")) eff = Decimal.pow(10, eff.div("e5e12").log10().pow(0.9)).mul("e5e12")
-                if (eff.gte("ee19")) eff = Decimal.pow(10, eff.div("ee19").log10().pow(0.9)).mul("ee19")
-                if (eff.gte("ee24")) eff = Decimal.pow(10, eff.div("ee24").log10().pow(0.88)).mul("ee24")
-                if (eff.gte("ee45")) eff = Decimal.pow(10, eff.div("ee45").log10().pow(0.85)).mul("ee45")
-                if (eff.gte("ee200")) eff = Decimal.pow(10, eff.div("ee200").log10().pow(0.8)).mul("ee200")
+                if (eff.gte(SC_E5E12)) eff = Decimal.pow(10, eff.div(SC_E5E12).log10().pow(0.9)).mul(SC_E5E12)
+                if (eff.gte(SC_EE19)) eff = Decimal.pow(10, eff.div(SC_EE19).log10().pow(0.9)).mul(SC_EE19)
+                if (eff.gte(SC_EE24)) eff = Decimal.pow(10, eff.div(SC_EE24).log10().pow(0.88)).mul(SC_EE24)
+                if (eff.gte(SC_EE45)) eff = Decimal.pow(10, eff.div(SC_EE45).log10().pow(0.85)).mul(SC_EE45)
+                if (eff.gte(SC_EE200)) eff = Decimal.pow(10, eff.div(SC_EE200).log10().pow(0.8)).mul(SC_EE200)
                 return eff
             },
             effectDisplay() {
