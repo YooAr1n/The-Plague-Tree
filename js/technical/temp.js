@@ -133,6 +133,7 @@ var _thrSeen = []   // per layer: the next-purchase cost (nextAt) at that time: 
 var _unstable = []  // per layer: the last refresh changed gain/nextAt/canReset (they feed each other), so refresh again until it settles
 var _inSeen = []    // per layer: references of the tmp values the gain/cost formulas read (requires, gainMult, ...)
 var _prof = { plan: 0, slow: 0, layers: 0, other: 0, n: 0 }
+var _thingsBuf = []  // scratch array for the displayThings text built every tick (copied into tmp only when the text changed)
 var _profD = { eff: {}, blk: {}, gain: {}, disp: {}, ref: {}, why: {}, g1: {}, g2: {}, g3: {} }  // per-layer detail (TEMP_PROFILE only)
 
 function invalidateTempPlan() {
@@ -742,7 +743,7 @@ function updateTempOnce(full, prime) {
 			seen[0] = t.requires; seen[1] = t.gainMult; seen[2] = t.directMult; seen[3] = t.gainExp; seen[4] = t.exponent
 			seen[5] = t.base; seen[6] = t.canBuyMax; seen[7] = t.softcap; seen[8] = t.softcapPower
 		}
-		t.trueGlowColor = t.glowColor
+		if (t.trueGlowColor !== t.glowColor) t.trueGlowColor = t.glowColor // same result as the plain assignment (Vue's setter ignores identical values), minus a reactive setter call per layer per tick
 		const pd = TEMP_PROFILE ? performance.now() : 0
 
 		// Display-only (notification glow, "next at" with max-buy), spread across ticks per layer
@@ -771,17 +772,18 @@ function updateTempOnce(full, prime) {
 		setTempValue(tmp, "backgroundStyle", readData(backgroundStyle))
 
 		// displayThings: only replace it when the text really changed
-		const things = []
+		const things = _thingsBuf
+		things.length = displayThings.length
 		for (let i = 0; i < displayThings.length; i++){
 			let text = displayThings[i]
 			if (isFunction(text)) text = text()
-			things.push(text)
+			things[i] = text
 		}
 		const oldThings = tmp.displayThings
 		let sameThings = oldThings.length === things.length
 		for (let i = 0; sameThings && i < things.length; i++)
 			if (oldThings[i] !== things[i]) sameThings = false
-		if (!sameThings) tmp.displayThings = things
+		if (!sameThings) tmp.displayThings = things.slice()
 	}
 
 	if (TEMP_PROFILE) {

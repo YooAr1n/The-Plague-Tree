@@ -1,3 +1,27 @@
+// Off-screen pause for the "infecter" gradient animation (.treeNode.in.can, .in.reset.can, .upg.in.can, .buyable.in.can in css/general-style.css).
+// One shared IntersectionObserver marks every .in element data-vis="1"/"0" (visible within 64px / not visible); the CSS pauses the
+// animation only for "0". Fail-open: an element not yet observed (or no IntersectionObserver) simply keeps animating as before.
+// Vue never touches this attribute, and nothing here reads layout, so it adds no forced reflow.
+(function () {
+	if (typeof IntersectionObserver === "undefined" || typeof document === "undefined") return
+	const watched = new WeakSet()
+	const io = new IntersectionObserver(function (entries) {
+		for (let i = 0; i < entries.length; i++) {
+			const el = entries[i].target
+			const v = entries[i].isIntersecting ? "1" : "0"
+			if (el.getAttribute("data-vis") !== v) el.setAttribute("data-vis", v)
+		}
+	}, { rootMargin: "64px" })
+	const live = document.getElementsByClassName("in") // live collection, no query cost
+	setInterval(function () {
+		if (document.hidden) return
+		for (let i = 0; i < live.length; i++) {
+			const el = live[i]
+			if (!watched.has(el)) { watched.add(el); io.observe(el) }
+		}
+	}, 500)
+})()
+
 var systemComponents = {
 	'tab-buttons': {
 		props: ['layer', 'data', 'name'],

@@ -55,13 +55,13 @@ h1, h2, h3, b, input {
 	100% { background-position: 400% 0%; }
 }
 
-@keyframes in {
-	0% {
-		background-position: 0% 0%;
-	}
-	100% {
-		background-position: 400% 0%;
-	}
+/* Elements the page marks data-vis="0" (scrolled out of view, see the IntersectionObserver in js/technical/systemComponents.js)
+   keep their current gradient position instead of repainting it every frame. Un-marked / visible ones animate exactly as before. */
+.treeNode.in.can[data-vis="0"],
+.in.reset.can[data-vis="0"],
+.upg.in.can[data-vis="0"],
+.buyable.in.can[data-vis="0"] {
+	animation-play-state: paused;
 }
 
 #points, .overlayThing { font-variant-numeric: tabular-nums; }
