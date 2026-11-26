@@ -1586,6 +1586,7 @@ addLayer("s", {
 
     },
     recoveryGain() {
+        if (hasUpgrade("d", 42)) return decimalZero
         let s = player.s.severity
         const ls = s.log10()
         let recov = (s.add(10).max(10)).log2().div(1024).pow(40)
@@ -1594,10 +1595,10 @@ addLayer("s", {
         let exp2 = ls.div(3e6).add(0.95)
         if (s.gte(LB_EE3)) recov = recov.pow(exp)
         if (s.gte(LB_E15E4)) recov = recov.dilate(exp2)
-        if (hasUpgrade("d", 42)) recov = decimalZero
         return recov
     },
     recoveryEff() {
+        if (hasUpgrade("d", 42)) return decimalOne
         let s = player.s.severity
         const ls = s.log10()
         let recov = player.s.recoveries.add(1).log10().add(1).pow(40)
@@ -1613,7 +1614,6 @@ addLayer("s", {
         if (hasChallenge("s", 22)) recov = recov.pow(challengeEffect("s", 22))
         if (hasUpgrade("s", 53)) recov = recov.dilate(upgradeEffect("s", 53))
         if (hasUpgrade("s", 54)) recov = recov.dilate(upgradeEffect("s", 54))
-        if (hasUpgrade("d", 42)) recov = decimalOne
         return recov
     },
     gainMult() { // Calculate the multiplier for main currency from bonuses

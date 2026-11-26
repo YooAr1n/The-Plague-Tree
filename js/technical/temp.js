@@ -47,8 +47,8 @@ const TEMP_VISIBLE_FIRST = true
 const TEMP_SLOW_EVERY = 4
 const TEMP_DISPLAY_EVERY = 1
 const TEMP_LAYER_EVERY = 2   // resetGain/nextAt/canReset of layers you are not looking at (and that don't generate passively) are refreshed every N ticks.
-                             // They are ALSO refreshed immediately whenever that layer's own points change or its base amount drops
-                             // (that is what used to inflate U / S gain when this was > 1), so 2-4 is safe and saves time.
+// They are ALSO refreshed immediately whenever that layer's own points change or its base amount drops
+// (that is what used to inflate U / S gain when this was > 1), so 2-4 is safe and saves time.
 const TEMP_FREEZE = true     // freeze Decimals stored in tmp so Vue doesn't turn each one into a reactive object (big saving). Set false if something ever misbehaves.
 // Entries of layers you are NOT looking at whose value stopped changing are re-evaluated less and less
 // often (up to every TEMP_BACKOFF_MAX ticks) and go back to every tick the moment they change.
@@ -63,7 +63,7 @@ const TEMP_BACKOFF_MAX = 12
 // tab, resetGain/nextAt/canReset, pointGen and passive generation are not affected by this.
 const TEMP_HIDDEN_MIN_EVERY = 3
 const TEMP_LAYER_SAFETY = 8 // layers with own-points-dependent gain (static / custom bulk layers like U and S): safety refresh interval. They
-                             // otherwise refresh the moment something they depend on changes (see below), not on a timer.
+// otherwise refresh the moment something they depend on changes (see below), not on a timer.
 const TEMP_UNOWNED_EVERY = 8  // hidden layers: the effect of an upgrade you don't own yet is only recomputed every N ticks (every tick once owned, and always on the open tab)
 // Upgrades that are locked (tmp unlocked === false) AND not owned have their `effect` skipped completely (open tab and hidden layers).
 // `unlocked` itself is never skipped. The moment an upgrade is no longer locked (or the layer's tab is rebuilt after a full pass) its
@@ -168,7 +168,7 @@ function setupTemp() {
 	funcs = {}
 
 	setupTempData(layers, tmp, funcs)
-	for (const layer in layers){
+	for (const layer in layers) {
 		tmp[layer].resetGain = {}
 		tmp[layer].nextAt = {}
 		tmp[layer].nextAtDisp = {}
@@ -185,7 +185,7 @@ function setupTemp() {
 		oomps: decimalZero,
 		screenWidth: 0,
 		screenHeight: 0,
-    }
+	}
 
 	updateWidth()
 
@@ -196,7 +196,7 @@ function setupTemp() {
 const boolNames = ["unlocked", "deactivated"]
 
 function setupTempData(layerData, tmpData, funcsData) {
-	for (const item in layerData){
+	for (const item in layerData) {
 		const value = layerData[item]
 		if (value == null) {
 			tmpData[item] = null
@@ -217,7 +217,7 @@ function setupTempData(layerData, tmpData, funcsData) {
 			tmpData[item] = new value.constructor()
 			funcsData[item] = new value.constructor()
 		}
-		else if (isFunction(value) && !activeFunctions.includes(item)){
+		else if (isFunction(value) && !activeFunctions.includes(item)) {
 			funcsData[item] = value
 			if (boolNames.includes(item))
 				tmpData[item] = false
@@ -313,13 +313,13 @@ function setTempValue(obj, key, value) {
 //                   is open (visible entries then run every tick)
 //   slow          : cosmetic keys, refreshed a slice at a time
 function buildTempPlan(layerData, tmpData, funcsData, ctx, inStyle) {
-	for (const item in funcsData){
+	for (const item in funcsData) {
 		const src = layerData[item]
 		if (Array.isArray(src)) {
 			if (item !== "tabFormat" && item !== "content") // These are only updated when needed
 				buildTempPlan(src, tmpData[item], funcsData[item], ctx, inStyle || item === "style")
 		}
-		else if ((!!src) && (src.constructor === Object) || (typeof src === "object") && traversableClasses.includes(src.constructor.name)){
+		else if ((!!src) && (src.constructor === Object) || (typeof src === "object") && traversableClasses.includes(src.constructor.name)) {
 			buildTempPlan(src, tmpData[item], funcsData[item], ctx, inStyle || item === "style")
 		}
 		else if (isFunction(src)) {
@@ -692,7 +692,7 @@ function updateTempOnce(full, prime) {
 
 	// 3) Per-layer prestige info
 	if (_layerIds === null) _layerIds = Object.keys(layers)
-	for (let i = 0; i < _layerIds.length; i++){
+	for (let i = 0; i < _layerIds.length; i++) {
 		const layer = _layerIds[i]
 		const t = tmp[layer]
 		const pb = TEMP_PROFILE ? performance.now() : 0
@@ -754,13 +754,16 @@ function updateTempOnce(full, prime) {
 			_ptsSeen[i] = pts
 			_baseSeen[i] = base
 			const oldGain = t.resetGain, oldNext = t.nextAt, oldCan = t.canReset
+			const needNext = full || layer === tab || layer === player.navTab || (t.type !== "custom" && !t.passiveGeneration && !oldCan) || (_tempTick + i) % TEMP_SLOW_EVERY === 0
 			const pa = TEMP_PROFILE ? performance.now() : 0
 			setTempValue(t, "resetGain", getResetGain(layer))
 			const pa2 = TEMP_PROFILE ? performance.now() : 0
 			if (layers[layer].getResetGain !== undefined) setTempValue(t, "getResetGain", t.resetGain)
-			setTempValue(t, "nextAt", getNextAt(layer))
+			if (needNext) {
+				setTempValue(t, "nextAt", getNextAt(layer))
+				if (layers[layer].getNextAt !== undefined) setTempValue(t, "getNextAt", t.nextAt)
+			}
 			const pa3 = TEMP_PROFILE ? performance.now() : 0
-			if (layers[layer].getNextAt !== undefined) setTempValue(t, "getNextAt", t.nextAt)
 			setTempValue(t, "canReset", canReset(layer))
 			if (TEMP_PROFILE) {
 				const pa4 = performance.now()
@@ -769,7 +772,8 @@ function updateTempOnce(full, prime) {
 				_profD.g3[layer] = (_profD.g3[layer] || 0) + pa4 - pa3
 			}
 			_thrSeen[i] = t.nextAt
-			_unstable[i] = !(sameTempValue(oldGain, t.resetGain) && sameTempValue(oldNext, t.nextAt) && oldCan === t.canReset)
+			_unstable[i] = !(sameTempValue(oldGain, t.resetGain) && (!needNext || sameTempValue(oldNext, t.nextAt)) && oldCan === t.canReset)
+
 			if (TEMP_PROFILE) _profD.gain[layer] = (_profD.gain[layer] || 0) + performance.now() - pg
 			let seen = _inSeen[i]
 			if (seen === undefined) seen = _inSeen[i] = new Array(9)
@@ -807,7 +811,7 @@ function updateTempOnce(full, prime) {
 		// displayThings: only replace it when the text really changed
 		const things = _thingsBuf
 		things.length = displayThings.length
-		for (let i = 0; i < displayThings.length; i++){
+		for (let i = 0; i < displayThings.length; i++) {
 			let text = displayThings[i]
 			if (isFunction(text)) text = text()
 			things[i] = text
@@ -873,16 +877,16 @@ function updateTemp(force) {
 
 // Generic version (used for challenges, buyables, clickables, ...)
 function updateTempData(layerData, tmpData, funcsData, useThis) {
-	for (const item in funcsData){
+	for (const item in funcsData) {
 		const src = layerData[item]
 		if (Array.isArray(src)) {
 			if (item !== "tabFormat" && item !== "content") // These are only updated when needed
 				updateTempData(src, tmpData[item], funcsData[item], useThis)
 		}
-		else if ((!!src) && (src.constructor === Object) || (typeof src === "object") && traversableClasses.includes(src.constructor.name)){
+		else if ((!!src) && (src.constructor === Object) || (typeof src === "object") && traversableClasses.includes(src.constructor.name)) {
 			updateTempData(src, tmpData[item], funcsData[item], useThis)
 		}
-		else if (isFunction(src) && !isFunction(tmpData[item])){
+		else if (isFunction(src) && !isFunction(tmpData[item])) {
 			let value
 
 			if (useThis !== undefined) value = src.bind(useThis)()
@@ -892,19 +896,16 @@ function updateTempData(layerData, tmpData, funcsData, useThis) {
 	}
 }
 
-function updateChallengeTemp(layer)
-{
+function updateChallengeTemp(layer) {
 	updateTempData(layers[layer].challenges, tmp[layer].challenges, funcs[layer].challenges)
 }
 
 
-function updateBuyableTemp(layer)
-{
+function updateBuyableTemp(layer) {
 	updateTempData(layers[layer].buyables, tmp[layer].buyables, funcs[layer].buyables)
 }
 
-function updateClickableTemp(layer)
-{
+function updateClickableTemp(layer) {
 	updateTempData(layers[layer].clickables, tmp[layer].clickables, funcs[layer].clickables)
 }
 
@@ -913,12 +914,12 @@ function setupBuyables(layer) {
 		if (isPlainObject(layers[layer].buyables[id])) {
 			let b = layers[layer].buyables[id]
 			b.actualCostFunction = b.cost
-			b.cost = function(x) {
+			b.cost = function (x) {
 				x = (x === undefined ? player[this.layer].buyables[this.id] : x)
 				return layers[this.layer].buyables[this.id].actualCostFunction(x)
 			}
 			b.actualEffectFunction = b.effect
-			b.effect = function(x) {
+			b.effect = function (x) {
 				x = (x === undefined ? player[this.layer].buyables[this.id] : x)
 				return layers[this.layer].buyables[this.id].actualEffectFunction(x)
 			}

@@ -82,19 +82,24 @@ function makeBuyable(layer, id, o) {
         if (max == null || Decimal.gt(max, 1)) {
             const reach = reachFn(budget, getScale()).floor().add(1)
             if (reach.eq(reach)) { // skip if the inverse gave NaN
-                const cap = max == null ? reach : have.add(max)
+                const cap = (max == null || Decimal.gte(max, Decimal.dLayerMax)) ? reach : have.add(max)
                 newAmt = reach.min(cap).max(have.add(1))
             }
+        }
+        if (isFree()) {
+            player[layer].buyables[id] = newAmt
+            return
         }
         let cost = costAt(newAmt.sub(1))
         if (cost.gt(budget)) { // floating-point guard: fall back to one level
             newAmt = have.add(1)
             cost = costAt(have)
         }
-        if (!isFree()) setCur(budget.sub(cost).max(0))
+        setCur(budget.sub(cost).max(0))
         player[layer].buyables[id] = newAmt
+
     }
-    ;(_bkBuyFns[layer] = _bkBuyFns[layer] || {})[id] = buyN
+    ; (_bkBuyFns[layer] = _bkBuyFns[layer] || {})[id] = buyN
 
     const b = Object.assign({}, o.members || {}) // member functions first, so they are fresh when used below
     Object.assign(b, {

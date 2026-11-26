@@ -22,18 +22,24 @@
 // =====================================================================================================
 
 const FDIM_TABLE = {
-    11: { n: 1, logBase: 3,  start: 1e11,   offset: 330, upgs: [91, 34],
-          after: (eff) => inChallenge("f", 11) ? eff.div(Decimal.dNumberMax) : eff },
-    12: { n: 2, logBase: 4,  start: 1e14,   offset: 247, upgs: [92] },
-    13: { n: 3, logBase: 5,  start: 1e15,   offset: 197, upgs: [101] },
-    14: { n: 4, logBase: 6,  start: 1e18,   offset: 164, upgs: [102] },
-    21: { n: 5, logBase: 8,  start: 1e21,   offset: 123, upgs: [102] },
-    22: { n: 6, logBase: 10, start: 1e26,   offset: 98,  upgs: [101] },
-    23: { n: 7, logBase: 12, start: "e423", offset: 49,  upgs: [92],
-          unlocked: () => player.f.buyables[32].gte(1), blocked: () => inChallenge("f", 22) },
-    24: { n: 8, logBase: 15, start: "e560", offset: 30,  upgs: [91],
-          after: (eff) => inChallenge("f", 61) || inChallenge("f", 62) ? eff : eff.mul(tmp.f.clickables[13].effect),
-          unlocked: () => player.f.buyables[32].gte(2), blocked: () => inChallenge("f", 22) },
+    11: {
+        n: 1, logBase: 3, start: 1e11, offset: 330, upgs: [91, 34],
+        after: (eff) => inChallenge("f", 11) ? eff.div(Decimal.dNumberMax) : eff
+    },
+    12: { n: 2, logBase: 4, start: 1e14, offset: 247, upgs: [92] },
+    13: { n: 3, logBase: 5, start: 1e15, offset: 197, upgs: [101] },
+    14: { n: 4, logBase: 6, start: 1e18, offset: 164, upgs: [102] },
+    21: { n: 5, logBase: 8, start: 1e21, offset: 123, upgs: [102] },
+    22: { n: 6, logBase: 10, start: 1e26, offset: 98, upgs: [101] },
+    23: {
+        n: 7, logBase: 12, start: "e423", offset: 49, upgs: [92],
+        unlocked: () => player.f.buyables[32].gte(1), blocked: () => inChallenge("f", 22)
+    },
+    24: {
+        n: 8, logBase: 15, start: "e560", offset: 30, upgs: [91],
+        after: (eff) => inChallenge("f", 61) || inChallenge("f", 62) ? eff : eff.mul(tmp.f.clickables[13].effect),
+        unlocked: () => player.f.buyables[32].gte(2), blocked: () => inChallenge("f", 22)
+    },
 }
 
 // "Scaling" (extra cost growth) is switched off by this upgrade, except in that challenge
@@ -165,15 +171,21 @@ function makeFatalityDim(id, c) {
             // The real total (every level at its real price) can be a hair above the last level's price,
             // so step down until the whole purchase is affordable
             let newAmt = d.add(diff)
-            let cost = totalPrice(d, newAmt)
-            for (let i = 0; i < 6 && cost.gt(f) && newAmt.gt(d.add(1)); i++) {
-                newAmt = newAmt.sub(1)
-                cost = totalPrice(d, newAmt)
+            if (fdimFree()) {
+                const noSc = fdimNoScaling(), inc = tmp.f.DimScaling
+                for (let i = 0; i < 6 && newAmt.gt(d.add(1)) && priceAt(newAmt.sub(1), noSc, inc).gt(f); i++) newAmt = newAmt.sub(1)
+            } else {
+                let cost = totalPrice(d, newAmt)
+                for (let i = 0; i < 6 && cost.gt(f) && newAmt.gt(d.add(1)); i++) {
+                    newAmt = newAmt.sub(1)
+                    cost = totalPrice(d, newAmt)
+                }
+                if (cost.gt(f)) { newAmt = d.add(1); cost = costAt(d) }
+                player.f.points = f.sub(cost).max(0)
             }
-            if (cost.gt(f)) { newAmt = d.add(1); cost = costAt(d) }
-            if (!fdimFree()) player.f.points = f.sub(cost).max(0)
             player.f.fDimsBought[idx] = newAmt
             player.f.buyables[id] = player.f.buyables[id].add(newAmt.sub(d))
+
         },
         style: { 'height': '180px', 'width': '180px' },
     }

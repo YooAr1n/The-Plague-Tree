@@ -75,7 +75,7 @@ function casualtyReset() {
 // ---------- pricing for "10^(k*x) * start" buyables, with optional DimScaling growth ----------------
 //  costAt(x)             price of the next level when you own x (memoized)
 //  bulk(currency, d, cap) -> [newAmount, totalCost] or null   (buy up to `cap` levels, real total price)
-function makePricing({ logBase: k, start, offset = null, noScaling = () => false, inc = () => decimalOne }) {
+function makePricing({ logBase: k, start, offset = null, noScaling = () => false, inc = () => decimalOne, free = () => false }) {
     const base = Decimal.pow(10, k)
     const baseM1 = base.sub(1)
     const start0 = new Decimal(start)
@@ -122,10 +122,16 @@ function makePricing({ logBase: k, start, offset = null, noScaling = () => false
         }
         if (cap != null) n = n.min(d.add(cap))
         n = n.max(d.add(1))
+        if (free()) {
+            for (let t = 0; t < 6 && n.gt(d.add(1)) && priceAt(n.sub(1), sc, i).gt(f); t++) n = n.sub(1)
+            for (let t = 0; t < 6 && (cap == null || n.lt(d.add(cap))) && priceAt(n, sc, i).lte(f); t++) n = n.add(1)
+            return [n, decimalZero]
+        }
         let cost = totalPrice(d, n, sc, i)
         for (let t = 0; t < 6 && cost.gt(f) && n.gt(d.add(1)); t++) { n = n.sub(1); cost = totalPrice(d, n, sc, i) }
         if (cost.gt(f)) { n = d.add(1); cost = costAt(d) }
         return [n, cost]
+
     }
     return { costAt, bulk }
 }
@@ -152,7 +158,7 @@ const CDIM_TABLE = {
 
 function makeCasualtyDim(id, c) {
     const idx = c.i
-    const pricing = makePricing({ logBase: c.logBase, start: c.start })
+    const pricing = makePricing({ logBase: c.logBase, start: c.start, free: () => hasMilestone("f", 19) })
     const best = c.best ? new Decimal(c.best) : null      // parsed once instead of every tick
     const powMemo = makePowMemo()
     const desc = idx === 0 ? "Produces casualty power." : "Produces Casualty Dimension " + idx + "."
@@ -214,7 +220,7 @@ function makeCasualtyDim(id, c) {
 // =====================================================================================================
 const multPricing = makePricing({
     logBase: 1, start: 1e45, offset: 955,
-    noScaling: fdimNoScaling, inc: () => tmp.f.DimScaling,
+    noScaling: fdimNoScaling, inc: () => tmp.f.DimScaling, free: fdimFree
 })
 function makeFDMult() {
     const powMemo = makePowMemo()

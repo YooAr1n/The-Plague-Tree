@@ -24,21 +24,29 @@
 
 const FAUTO_TABLE = {
     41: { title: "Fatality Dimension 1 Autobuyer", desc: "Autobuys Fatality Dimension 1.", short: "FD1", dim: 0, target: 11, div: 1.25, click: 21, unlocked: () => hasChallenge("f", 11) },
-    42: { title: "Fatality Dimension 2 Autobuyer", desc: "Autobuys Fatality Dimension 2.", short: "FD2", dim: 1, target: 12, div: 1.5,  click: 22, unlocked: () => hasChallenge("f", 11) },
+    42: { title: "Fatality Dimension 2 Autobuyer", desc: "Autobuys Fatality Dimension 2.", short: "FD2", dim: 1, target: 12, div: 1.5, click: 22, unlocked: () => hasChallenge("f", 11) },
     43: { title: "Fatality Dimension 3 Autobuyer", desc: "Autobuys Fatality Dimension 3.", short: "FD3", dim: 2, target: 13, div: 1.75, click: 23, unlocked: () => hasChallenge("f", 11) },
-    44: { title: "Fatality Dimension 4 Autobuyer", desc: "Autobuys Fatality Dimension 4.", short: "FD4", dim: 3, target: 14, div: 2,    click: 24, unlocked: () => hasChallenge("f", 12) },
+    44: { title: "Fatality Dimension 4 Autobuyer", desc: "Autobuys Fatality Dimension 4.", short: "FD4", dim: 3, target: 14, div: 2, click: 24, unlocked: () => hasChallenge("f", 12) },
     51: { title: "Fatality Dimension 5 Autobuyer", desc: "Autobuys Fatality Dimension 5.", short: "FD5", dim: 4, target: 21, div: 2.25, click: 31, unlocked: () => hasChallenge("f", 12) },
-    52: { title: "Fatality Dimension 6 Autobuyer", desc: "Autobuys Fatality Dimension 6.", short: "FD6", dim: 5, target: 22, div: 2.5,  click: 32, unlocked: () => hasChallenge("f", 12) },
+    52: { title: "Fatality Dimension 6 Autobuyer", desc: "Autobuys Fatality Dimension 6.", short: "FD6", dim: 5, target: 22, div: 2.5, click: 32, unlocked: () => hasChallenge("f", 12) },
     53: { title: "Fatality Dimension 7 Autobuyer", desc: "Autobuys Fatality Dimension 7.", short: "FD7", dim: 6, target: 23, div: 2.75, click: 33, unlocked: () => hasChallenge("f", 21) },
-    54: { title: "Fatality Dimension 8 Autobuyer", desc: "Autobuys Fatality Dimension 8.", short: "FD8", dim: 7, target: 24, div: 3,    click: 34, unlocked: () => hasChallenge("f", 21) },
-    61: { title: "Fatality Dimension Multiplier Autobuyer", desc: "Autobuys Fatality Dimension Multiplier.", short: "Multiplier",
-          on: "multauto", target: 31, div: 1.5, click: 41, unlocked: () => hasChallenge("f", 21) },
-    62: { title: "Fatality Dimension Boost Autobuyer", desc: "Autobuys Fatality Dimension Boost.", short: "Dim Boost",
-          on: "boostauto", target: 32, act: "buy", kind: "speed", costBase: 3.5, speedBase: 1.8, div: 15, click: 42, unlocked: () => hasChallenge("f", 22) },
-    63: { title: "Fatality Multiplier Boost Autobuyer", desc: "Autobuys Fatality Multiplier Boost.", short: "Mult Boost",
-          on: "multbauto", target: 33, act: "buy", kind: "speed", costBase: 3.5, speedBase: 1.7, div: 60, click: 43, unlocked: () => hasChallenge("f", 22) },
-    64: { title: "Automatic Sacrifice", desc: "Automatically Sacrifice at 100x.", short: "Sacrifice",
-          on: "sacauto", act: "sac", kind: "speed", noBulk: true, costBase: 3.5, speedBase: 1.7, div: 10, click: 44, unlocked: () => hasMilestone("f", 12) },
+    54: { title: "Fatality Dimension 8 Autobuyer", desc: "Autobuys Fatality Dimension 8.", short: "FD8", dim: 7, target: 24, div: 3, click: 34, unlocked: () => hasChallenge("f", 21) },
+    61: {
+        title: "Fatality Dimension Multiplier Autobuyer", desc: "Autobuys Fatality Dimension Multiplier.", short: "Multiplier",
+        on: "multauto", target: 31, div: 1.5, click: 41, unlocked: () => hasChallenge("f", 21)
+    },
+    62: {
+        title: "Fatality Dimension Boost Autobuyer", desc: "Autobuys Fatality Dimension Boost.", short: "Dim Boost",
+        on: "boostauto", target: 32, act: "buy", kind: "speed", costBase: 3.5, speedBase: 1.8, div: 15, click: 42, unlocked: () => hasChallenge("f", 22)
+    },
+    63: {
+        title: "Fatality Multiplier Boost Autobuyer", desc: "Autobuys Fatality Multiplier Boost.", short: "Mult Boost",
+        on: "multbauto", target: 33, act: "buy", kind: "speed", costBase: 3.5, speedBase: 1.7, div: 60, click: 43, unlocked: () => hasChallenge("f", 22)
+    },
+    64: {
+        title: "Automatic Sacrifice", desc: "Automatically Sacrifice at 100x.", short: "Sacrifice",
+        on: "sacauto", act: "sac", kind: "speed", noBulk: true, costBase: 3.5, speedBase: 1.7, div: 10, click: 44, unlocked: () => hasMilestone("f", 12)
+    },
 }
 
 // ---------- on / off flag ------------------------------------------------------------------------
@@ -139,6 +147,6 @@ function fatalityAutobuyers(diff) {
         else if (c.act === "sac") {
             const s = tmp.f.clickables[13]
             if (s.unlocked && s.canClick && s.effectnext.gte(100)) layers.f.clickables[13].onClick()
-        } else layers.f.buyables[c.target].buyMax(tb[id].bulk)
+        } else if (target.canAfford) layers.f.buyables[c.target].buyMax(tb[id].bulk)
     }
 }
