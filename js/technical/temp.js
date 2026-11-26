@@ -56,15 +56,15 @@ const TEMP_FREEZE = true     // freeze Decimals stored in tmp so Vue doesn't tur
 // 1 = off. A stable value only reacts to a discrete change (a purchase, a milestone) after at most
 // this many ticks, which is invisible in play.
 const TEMP_BACKOFF_AFTER = 2
-const TEMP_BACKOFF_MAX = 4
+const TEMP_BACKOFF_MAX = 12
 // Extra speed knob for layers you are NOT looking at: no hidden entry is re-evaluated more often than every
 // TEMP_HIDDEN_MIN_EVERY ticks, not even values that keep changing (growing effects). 1 = off (as before).
 // 3 means a hidden layer's numbers can be up to 3 ticks old (about 12 ms): invisible on screen, and the open
 // tab, resetGain/nextAt/canReset, pointGen and passive generation are not affected by this.
-const TEMP_HIDDEN_MIN_EVERY = 2
+const TEMP_HIDDEN_MIN_EVERY = 3
 const TEMP_LAYER_SAFETY = 8 // layers with own-points-dependent gain (static / custom bulk layers like U and S): safety refresh interval. They
                              // otherwise refresh the moment something they depend on changes (see below), not on a timer.
-const TEMP_UNOWNED_EVERY = 4  // hidden layers: the effect of an upgrade you don't own yet is only recomputed every N ticks (every tick once owned, and always on the open tab)
+const TEMP_UNOWNED_EVERY = 8  // hidden layers: the effect of an upgrade you don't own yet is only recomputed every N ticks (every tick once owned, and always on the open tab)
 // Upgrades that are locked (tmp unlocked === false) AND not owned have their `effect` skipped completely (open tab and hidden layers).
 // `unlocked` itself is never skipped. The moment an upgrade is no longer locked (or the layer's tab is rebuilt after a full pass) its
 // effect is evaluated on that very tick (see sk in runAdaptiveList). Owned upgrades are never skipped. false = old behaviour.
@@ -106,7 +106,7 @@ const textKeys = new Set([
 	"description", "requirementDescription", "rewardDescription", "challengeDescription", "title",
 	"prestigeButtonText", "resetDescription",
 	"fPowerEffDesc", "cPowerEffDesc", "cGainDesc", "casualsEffDesc", "casVirEffText", "multPerFDDesc",
-	"bestCasMinText", "infPowerEffDesc", "immunityDesc", "sevEffectDescription", "recEffectDescription"
+	"bestCasMinText", "infPowerEffDesc", "infDiseaseDesc", "immunityDesc", "sevEffectDescription", "recEffectDescription"
 ])
 
 // ---------------------------------------------------------------------------------------------
@@ -336,8 +336,10 @@ function buildTempPlan(layerData, tmpData, funcsData, ctx, inStyle) {
 				// makeBuyable costs are memoized and the buy code reads the fresh cost itself (buyables.js costAt), so tmp's
 				// copy only feeds canAfford / the cost text. On layers that aren't on screen it is backed off like other
 				// stable entries (see runLazyList); on the open tab / nav tab it still runs every tick.
-				if (item === "cost" && layerData.lazyCost === true) ctx.alwaysLazy[ctx.cur].push(layerData, tmpData, item)
+				// AFTER:
+				if (item === "cost" && (layerData.lazyCost === true || (layers[ctx.cur].buyables && layers[ctx.cur].buyables[layerData.id] === layerData))) ctx.alwaysLazy[ctx.cur].push(layerData, tmpData, item)
 				else ctx.always.push(layerData, tmpData, item)
+
 			}
 			else {
 				let g = ctx.owners.get(layerData)

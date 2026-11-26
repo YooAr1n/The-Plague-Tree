@@ -270,24 +270,62 @@ function toNumber(x) {
 	return x
 }
 
+var _msKeysCache = {}
+var _msSetCache = {}
 function updateMilestones(layer) {
 	if (tmp[layer].deactivated) return
-	for (id in layers[layer].milestones) {
-		if (!(hasMilestone(layer, id)) && layers[layer].milestones[id].done()) {
-			player[layer].milestones.push(id)
-			if (layers[layer].milestones[id].onComplete) layers[layer].milestones[id].onComplete()
+	const ms = layers[layer].milestones
+	let keys = _msKeysCache[layer]
+	if (keys === undefined) {
+		keys = []
+		for (const id in ms) if (isPlainObject(ms[id])) keys.push(id)
+		_msKeysCache[layer] = keys
+	}
+	const ownedArr = player[layer].milestones
+	if (ownedArr.length >= keys.length) return // all milestones in this layer already earned
+	let c = _msSetCache[layer]
+	if (c === undefined || c.arr !== ownedArr || c.len !== ownedArr.length) {
+		c = _msSetCache[layer] = { arr: ownedArr, len: ownedArr.length, set: new Set(ownedArr.map(String)) }
+	}
+	const owned = c.set
+	for (let i = 0; i < keys.length; i++) {
+		const id = keys[i]
+		if (!owned.has(id) && ms[id].done()) {
+			ownedArr.push(id)
+			owned.add(id)
+			c.len = ownedArr.length
+			if (ms[id].onComplete) ms[id].onComplete()
 			if ((tmp[layer].milestonePopups || tmp[layer].milestonePopups === undefined) && !options.hideMilestonePopups) doPopup("milestone", tmp[layer].milestones[id].requirementDescription, "Milestone Gotten!", 3, tmp[layer].color);
 			player[layer].lastMilestone = id
 		}
 	}
 }
 
+var _achKeysCache = {}
+var _achSetCache = {}
 function updateAchievements(layer) {
 	if (tmp[layer].deactivated) return
-	for (id in layers[layer].achievements) {
-		if (isPlainObject(layers[layer].achievements[id]) && !(hasAchievement(layer, id)) && layers[layer].achievements[id].done()) {
-			player[layer].achievements.push(id)
-			if (layers[layer].achievements[id].onComplete) layers[layer].achievements[id].onComplete()
+	const achs = layers[layer].achievements
+	let keys = _achKeysCache[layer]
+	if (keys === undefined) {
+		keys = []
+		for (const id in achs) if (isPlainObject(achs[id])) keys.push(id)
+		_achKeysCache[layer] = keys
+	}
+	const ownedArr = player[layer].achievements
+	if (ownedArr.length >= keys.length) return // all achievements in this layer already earned
+	let c = _achSetCache[layer]
+	if (c === undefined || c.arr !== ownedArr || c.len !== ownedArr.length) {
+		c = _achSetCache[layer] = { arr: ownedArr, len: ownedArr.length, set: new Set(ownedArr.map(String)) }
+	}
+	const owned = c.set
+	for (let i = 0; i < keys.length; i++) {
+		const id = keys[i]
+		if (!owned.has(id) && achs[id].done()) {
+			ownedArr.push(id)
+			owned.add(id)
+			c.len = ownedArr.length
+			if (achs[id].onComplete) achs[id].onComplete()
 			if (tmp[layer].achievementPopups || tmp[layer].achievementPopups === undefined) doPopup("achievement", tmp[layer].achievements[id].name, "Achievement Gotten!", 3, tmp[layer].color);
 		}
 	}

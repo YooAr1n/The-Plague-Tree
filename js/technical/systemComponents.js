@@ -43,7 +43,7 @@ var systemComponents = {
 		// are evaluated in watchers instead and only written to data (which the render reads) when the result really
 		// differs. Same values at the same moment (watchers run before the render in the same flush); classes, clicks,
 		// canReset and notify stay live in the template.
-		data() { return { tip: "", nodeStyle: [] } },
+				data() { return { tip: "", nodeStyle: [], hovered: false } },
 		created() {
 			this.tip = this.tipText()
 			this.nodeStyle = constructNodeStyle(this.layer)
@@ -51,10 +51,10 @@ var systemComponents = {
 			this.$watch(() => constructNodeStyle(this.layer), (v) => { if (!sameTempValue(this.nodeStyle, v)) this.nodeStyle = v })
 		},
 		methods: {
-			// Same text as the old inline :text expression. Skipped (like the old render) while the node is hidden or its tooltip is disabled.
+			// Same text as the old inline :text expression. Skipped while the node is hidden, tooltip is disabled, or neither hovered nor force-shown.
 			tipText() {
 				const layer = this.layer
-				if (!nodeShown(layer) || !(tmp[layer].tooltip != '')) return ""
+				if (!nodeShown(layer) || !(tmp[layer].tooltip != '') || (!this.hovered && !player[layer].forceTooltip)) return ""
 				return (tmp[layer].isLayer) ? (
 					player[layer].unlocked ? (tmp[layer].tooltip ? tmp[layer].tooltip : formatWhole(player[layer].points) + ' ' + tmp[layer].resource)
 					: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'Reach ' + formatWhole(tmp[layer].requires) + ' ' + tmp[layer].baseResource + ' to unlock (You have ' + formatWhole(tmp[layer].baseAmount) + ' ' + tmp[layer].baseResource + ')')
@@ -68,6 +68,10 @@ var systemComponents = {
 		template: `
 		<button v-if="nodeShown(layer)"
 			v-bind:id="layer"
+			v-on:mouseenter="hovered = true"
+			v-on:mouseleave="hovered = false"
+			v-on:focusin="hovered = true"
+			v-on:focusout="hovered = false"
 			v-on:click="function() {
 				if (shiftDown && options.forceTooltips) player[layer].forceTooltip = !player[layer].forceTooltip
 				else if(tmp[layer].isLayer) {
@@ -100,7 +104,7 @@ var systemComponents = {
 			v-bind:style="nodeStyle">
 			<span class="nodeLabel" v-html="(abb !== '' && tmp[layer].image === undefined) ? abb : '&nbsp;'"></span>
 			<tooltip
-      v-if="tmp[layer].tooltip != ''"
+      v-if="tmp[layer].tooltip != '' && (hovered || player[layer].forceTooltip)"
 			:text="tip"></tooltip>
 			<node-mark :layer='layer' :data='tmp[layer].marked'></node-mark></span>
 		</button>

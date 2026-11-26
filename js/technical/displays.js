@@ -64,33 +64,51 @@ function updateWidth() {
 	tmp.other.screenHeight = window.innerHeight
 
 	tmp.other.splitScreen = splitScreen
-	tmp.other.lastPoints = player.points
 }
 
+const _oompsHist = [] // rolling ~200ms ring buffer of { t, p } samples
 function updateOomps(diff)
 {
-	tmp.other.oompsMag = 0
-	if (player.points.lte(new Decimal(1e100)) || diff == 0) return
+	if (player.points.lte(new Decimal(1e100)) || diff == 0) {
+		tmp.other.oompsMag = 0
+		_oompsHist.length = 0
+		return
+	}
 
-	var pp = new Decimal(player.points);
-	var lp = tmp.other.lastPoints || new Decimal(0);
+	const now = performance.now()
+	_oompsHist.push({ t: now, p: player.points })
+
+	// Drop samples older than 200ms while keeping at least one baseline sample ~200ms back
+	while (_oompsHist.length > 2 && now - _oompsHist[1].t >= 200) {
+		_oompsHist.shift()
+	}
+
+	const oldest = _oompsHist[0]
+	const elapsed = (now - oldest.t) / 1000
+	if (elapsed <= 0) return
+
+	var pp = new Decimal(player.points)
+	var lp = oldest.p
+	tmp.other.lastPoints = lp
+
+	tmp.other.oompsMag = 0
 	if (pp.gt(lp)) {
 		if (pp.gte("10^^8")) {
 			pp = pp.slog(1e10)
 			lp = lp.slog(1e10)
-			tmp.other.oomps = pp.sub(lp).div(diff)
-			tmp.other.oompsMag = -1;
+			tmp.other.oomps = pp.sub(lp).div(elapsed)
+			tmp.other.oompsMag = -1
 		} else {
-			while (pp.div(lp).log(10).div(diff).gte("100") && tmp.other.oompsMag <= 5 && lp.gt(0)) {
+			while (pp.div(lp).log(10).div(elapsed).gte("100") && tmp.other.oompsMag <= 5 && lp.gt(0)) {
 				pp = pp.log(10)
 				lp = lp.log(10)
-				tmp.other.oomps = pp.sub(lp).div(diff)
-				tmp.other.oompsMag++;
+				tmp.other.oomps = pp.sub(lp).div(elapsed)
+				tmp.other.oompsMag++
 			}
 		}
 	}
-
 }
+
 
 function constructBarStyle(layer, id) {
 	let bar = tmp[layer].bars[id]

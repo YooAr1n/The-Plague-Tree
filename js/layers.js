@@ -6506,13 +6506,12 @@ addLayer("in", {
         player.in.infPower = player.in.infPower.add(tmp.in.effect.mul(diff))
         if (hasMilestone("in", 2)) player.in.infDisease = player.in.infDisease.add(tmp.in.infDiseaseGain.mul(diff))
         if (player.in.autob) {
-            layers.in.buyables[11].buyMax()
-            layers.in.buyables[12].buyMax()
-            layers.in.buyables[13].buyMax()
-            if (hasUpgrade("in", 146)) {
-                layers.in.buyables[21].buyMax()
-                layers.in.buyables[22].buyMax()
-                layers.in.buyables[23].buyMax()
+            const tb = tmp.in.buyables
+            const bs = layers.in.buyables
+            const ids = [11, 12, 13, 21, 22, 23]
+            for (let i = 0; i < ids.length; i++) {
+                const id = ids[i]
+                if (tb[id] && tb[id].unlocked && tb[id].canAfford) bs[id].buyMax()
             }
         }
     },
@@ -7577,9 +7576,9 @@ addLayer("in", {
             cost: new Decimal("5e2010"),
             effect() {
                 let eff = player.f.points.add(1).dilate(0.3).pow(2e-5)
-                if (eff.gte("e8e4")) eff = Decimal.pow(10,eff.div("e8e4").log10().pow(0.7)).mul("e8e4")
-                if (eff.gte("ee12")) eff = Decimal.pow(10,eff.div("ee12").log10().pow(0.8)).mul("ee12")
-                if (eff.gte("ee18")) eff = Decimal.pow(10,eff.div("ee18").log10().pow(0.8)).mul("ee18")
+                if (eff.gte("e8e4")) eff = Decimal.pow(10, eff.div("e8e4").log10().pow(0.7)).mul("e8e4")
+                if (eff.gte("ee12")) eff = Decimal.pow(10, eff.div("ee12").log10().pow(0.8)).mul("ee12")
+                if (eff.gte("ee18")) eff = Decimal.pow(10, eff.div("ee18").log10().pow(0.8)).mul("ee18")
                 if (eff.gte("ee26")) eff = eff.log10().div(10).pow(4e24)
                 return eff
             },
@@ -7598,7 +7597,7 @@ addLayer("in", {
             cost: new Decimal("e2988"),
             effect() {
                 let eff = player.f.points.add(10).log10().pow(0.15)
-                if (eff.gte("ee3")) eff = eff.log10().pow(1e3/3)
+                if (eff.gte("ee3")) eff = eff.log10().pow(1e3 / 3)
                 return eff
             },
             effectDisplay() {
@@ -7712,7 +7711,7 @@ addLayer("in", {
         ...infecterBuyables(),
         ...inDiseaseBuyables(),
     },
-    challenges: { 
+    challenges: {
         rows: 2,
         cols: 2,
         11: {
@@ -7723,22 +7722,22 @@ addLayer("in", {
                 return tmp;
             },
             completionLimit: Infinity,
-            challengeDescription: function() {
+            challengeDescription: function () {
                 let c11 = "DB13 is useless."
                 if (inChallenge("in", 11)) c11 = c11 + " (In Challenge)"
                 if (player.in.challPoints[0].gte(1e6)) c11 = c11 + " (Completed)"
                 return c11
             },
-            cp() { 
+            cp() {
                 const x = player.in.challPoints[0]
-                let gain = Decimal.pow(4, pointGenNow().add(1).max(1).log10().add(1).max(1).log10().div(27e6).sub(1)).pow(1/5).mul(100)
+                let gain = Decimal.pow(4, pointGenNow().add(1).max(1).log10().add(1).max(1).log10().div(27e6).sub(1)).pow(1 / 5).mul(100)
                 if (gain.gte(1e4)) gain = gain.div(1e4).pow(0.2).mul(1e4)
                 if (hasUpgrade("in", 151)) gain = gain.mul(2)
                 return gain.max(x).floor().min(1e6)
             },
             goal: new Decimal("ee27e6"),
             onEnter() { inChalGrace = 2 },
-            onExit()  { inChalGrace = 2 },
+            onExit() { inChalGrace = 2 },
             onComplete() {
                 player.in.challPoints[0] = tmp.in.challenges[11].cp.max(player.in.challPoints[0])
             },
@@ -7763,7 +7762,7 @@ addLayer("in", {
             rewardDisplay() {
                 return "+" + format(this.rewardEffect())
             },
-            unlocked(){
+            unlocked() {
                 return hasMilestone("in", 3)
             }
         },
@@ -7775,21 +7774,21 @@ addLayer("in", {
                 return tmp;
             },
             completionLimit: Infinity,
-            challengeDescription: function() {
+            challengeDescription: function () {
                 let c12 = "Cases gain is log10(gain)."
                 if (inChallenge("in", 12)) c12 = c12 + " (In Challenge)"
                 if (player.in.challPoints[1].gte(1e6)) c12 = c12 + " (Completed)"
                 return c12
             },
-            cp() { 
+            cp() {
                 const x = player.in.challPoints[1]
                 let gain = Decimal.pow(3, pointGenNow().add(1).max(1).log10().div(27525000).sub(1)).mul(100).max(x)
-                if (gain.gte(1e5)) gain = gain.div(1e5).pow(1/6).mul(1e5)
+                if (gain.gte(1e5)) gain = gain.div(1e5).pow(1 / 6).mul(1e5)
                 return gain.floor().min(1e6)
             },
             goal: new Decimal("e27525000"),
             onEnter() { inChalGrace = 2 },
-            onExit()  { inChalGrace = 2 },
+            onExit() { inChalGrace = 2 },
             onComplete() {
                 player.in.challPoints[1] = tmp.in.challenges[12].cp.max(player.in.challPoints[1])
             },
@@ -7816,7 +7815,7 @@ addLayer("in", {
                 const eff = this.rewardEffect()
                 return "/" + format(eff) + (eff.gte(7) ? " (softcapped)" : "")
             },
-            unlocked(){
+            unlocked() {
                 return hasMilestone("in", 3)
             }
         },
@@ -8386,7 +8385,7 @@ addLayer("a", {
                 return player.in.challPoints[0].gte(1e6) && player.in.challPoints[1].gte(1e6)
             },
             onComplete() {
-                addPoints("a",6)
+                addPoints("a", 6)
             }
         },
         76: {
@@ -8396,7 +8395,7 @@ addLayer("a", {
                 return player.in.buyables[23].gte(1)
             },
             onComplete() {
-                addPoints("a",6)
+                addPoints("a", 6)
             }
         },
         81: {
@@ -8406,7 +8405,7 @@ addLayer("a", {
                 return player.in.buyables[42].gte(1)
             },
             onComplete() {
-                addPoints("a",7)
+                addPoints("a", 7)
             }
         },/*
         82: {
