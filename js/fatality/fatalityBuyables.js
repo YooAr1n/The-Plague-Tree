@@ -559,6 +559,11 @@ function fatalityOtherBuyables() {
         33: makeFMultBoost(),
         34: makeCasualtyMult(),
     }
+    out[33].effect.tempInputs = t => [t.base, t.total, player.f.cboosts]
+    out[33].distantStart.tempInputs = () => [
+        hasUpgrade("f", 133), hasUpgrade("f", 145) && upgradeEffect("f", 145),
+        hasUpgrade("in", 35) && upgradeEffect("in", 35)
+    ]
     for (const id in CDIM_TABLE) out[id] = makeCasualtyDim(Number(id), CDIM_TABLE[id])
     return out
 }

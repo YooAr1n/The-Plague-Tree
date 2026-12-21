@@ -372,7 +372,7 @@ const _emptySet = new Set()
 // Direct calls, forced passes, costs, cosmetics and unannotated formulas always run normally.
 let tempEpoch = 0
 function tempDependencyCheck(fn) {
-	const is = Object.is
+	const is = Object.is, frozen = Object.isFrozen
 	const previous = []
 	let epoch = -1, output
 	return function evaluateTracked(src, dst, key) {
@@ -380,15 +380,16 @@ function tempDependencyCheck(fn) {
 		epoch = -1 // A failed read or evaluation must never leave a valid entry.
 		if (src[key] !== fn) return false
 		const inputs = fn.tempInputs(dst)
-		let same = valid && previous.length === inputs.length
-		for (let i = 0; i < inputs.length; i++) {
+		const count = inputs.length
+		let same = valid && previous.length === count
+		for (let i = 0; i < count; i++) {
 			const value = inputs[i]
 			const old = previous[i]
-			if (value instanceof Decimal) {
+			if (value instanceof TempDecimal) {
 				// Snapshot the fields, including signed zeros, even for mutable player values.
-				if (!old || typeof old !== "object") previous[i] = {}
-				const saved = previous[i]
-				if (!is(saved.sign, value.sign) || !is(saved.layer, value.layer) || !is(saved.mag, value.mag)) same = false
+				const saved = old && typeof old === "object" ? old : (previous[i] = {})
+				if (is(saved.sign, value.sign) && is(saved.layer, value.layer) && is(saved.mag, value.mag)) continue
+				same = false
 				saved.sign = value.sign
 				saved.layer = value.layer
 				saved.mag = value.mag
@@ -398,30 +399,30 @@ function tempDependencyCheck(fn) {
 				previous[i] = value
 			}
 		}
-		previous.length = inputs.length
+		if (previous.length !== count) previous.length = count
 		if (same) {
 			epoch = tempEpoch
 			return true
 		}
 		setTempValue(dst, key, fn.call(src))
 		output = dst[key]
-		if (output === null || typeof output !== "object" || (output instanceof Decimal && Object.isFrozen(output)))
+		if (output === null || typeof output !== "object" || (output instanceof TempDecimal && frozen(output)))
 			epoch = tempEpoch
 		return true
 	}
 }
 
 function runLayerGroup(list, L) {
-	const write = setTempValue
+	const write = setTempValue, meta = list.meta, dependencies = list.dependencies
 	let owned = null
 	for (let i = 0, e = 0; i < list.length; i += 3, e++) {
-		const dst = list[i + 1], id = list.meta[e]
+		const dst = list[i + 1], id = meta[e]
 		if (TEMP_SKIP_LOCKED && id !== null && dst.unlocked === false) {
 			if (owned === null) owned = ownedUpgrades(L)
 			if (!owned.has(id)) continue
 		}
 		const src = list[i], key = list[i + 2]
-		const check = list.dependencies[e]
+		const check = dependencies[e]
 		if (check !== null && check(src, dst, key)) continue
 		write(dst, key, src[key].call(src))
 	}

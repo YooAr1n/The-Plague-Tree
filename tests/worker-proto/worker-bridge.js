@@ -186,6 +186,10 @@
           case 'exportSaveFile':
             engine.events.push({ type: m.name, save: api.encodeExport(g.player, engine.getOptions()) })
             break
+          case 'setDisplayOptions':
+            g.setNotation(a)
+            g.setUpdateRate(b)
+            break
           case 'setNotation': g.setNotation(a); break
           case 'setCustomNotation': g.setCustomNotation(a); break
           case 'setUpdateRate': g.setUpdateRate(a); break
@@ -597,6 +601,7 @@
     }
     for (const name of ['toggleOpt', 'toggleAuto', 'setNotation', 'setCustomNotation', 'switchTheme', 'adjustMSDisp',
       'keepGoing', 'save', 'exportSave']) window[name] = (...args) => action(name, ...args)
+    PT.setDisplayOptions = (notation, rate) => action('setDisplayOptions', notation, rate)
     window.setUpdateRate = value => action('setUpdateRate', value)
     window.setAutosaveInterval = value => action('setAutosaveInterval', value)
     window.saveGame = () => action('save')

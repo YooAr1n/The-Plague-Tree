@@ -301,7 +301,7 @@ function inDiseaseBuyable(id, options) {
 }
 
 function inDiseaseBuyables() {
-    return {
+    const buyables = {
 
         // =====================================
         // 41 — Disease Gain
@@ -610,6 +610,12 @@ function inDiseaseBuyables() {
                 ", ^" + format(effect),
         }),
     }
+    buyables[41].base.tempInputs = () => [
+        hasUpgrade("in", 115), hasUpgrade("in", 134) && upgradeEffect("in", 134),
+        hasUpgrade("in", 166) && upgradeEffect("in", 166),
+        tmp.in.buyables[42].effect, hasMs("Uu", 15)
+    ]
+    return buyables
 }
 
 
