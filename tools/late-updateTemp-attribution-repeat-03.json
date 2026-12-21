@@ -1,0 +1,2141 @@
+{
+    "status":  "ok",
+    "browser":  {
+                    "product":  "Edg/158.0.4370.33",
+                    "userAgent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+                },
+    "page":  {
+                 "title":  "The Plague Tree",
+                 "vueVersion":  "2.7.16",
+                 "vueBuildResources":  [
+                                           {
+                                               "name":  "https://unpkg.com/vue@2.7.16/dist/vue.min.js",
+                                               "duration":  164.69999998807907,
+                                               "transferSize":  0,
+                                               "encodedBodySize":  0
+                                           }
+                                       ],
+                 "vueProductionDistribution":  true,
+                 "rootMounted":  true,
+                 "canvas":  true,
+                 "visibleLayerCount":  15,
+                 "frameCount":  29,
+                 "timePlayed":  2955.1570561043877,
+                 "cases":  "ee103911549367.81007",
+                 "pointGen":  "ee103911549367.81007",
+                 "updateRate":  60,
+                 "notation":  "Cancer",
+                 "offlineProd":  false,
+                 "hasNaNFlag":  true,
+                 "activeNaNAlert":  false,
+                 "playerLayers":  {
+                                      "info-tab":  {
+                                                       "unlocked":  true,
+                                                       "points":  "undefined",
+                                                       "best":  "0",
+                                                       "upgrades":  [
+
+                                                                    ],
+                                                       "milestones":  [
+
+                                                                      ],
+                                                       "achievements":  [
+
+                                                                        ],
+                                                       "activeChallenge":  null,
+                                                       "automations":  {
+
+                                                                       }
+                                                   },
+                                      "options-tab":  {
+                                                          "unlocked":  true,
+                                                          "points":  "undefined",
+                                                          "best":  "0",
+                                                          "upgrades":  [
+
+                                                                       ],
+                                                          "milestones":  [
+
+                                                                         ],
+                                                          "achievements":  [
+
+                                                                           ],
+                                                          "activeChallenge":  null,
+                                                          "automations":  {
+
+                                                                          }
+                                                      },
+                                      "changelog-tab":  {
+                                                            "unlocked":  true,
+                                                            "points":  "undefined",
+                                                            "best":  "0",
+                                                            "upgrades":  [
+
+                                                                         ],
+                                                            "milestones":  [
+
+                                                                           ],
+                                                            "achievements":  [
+
+                                                                             ],
+                                                            "activeChallenge":  null,
+                                                            "automations":  {
+
+                                                                            }
+                                                        },
+                                      "blank":  {
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                      "tree-tab":  {
+                                                       "unlocked":  true,
+                                                       "points":  "undefined",
+                                                       "best":  "0",
+                                                       "upgrades":  [
+
+                                                                    ],
+                                                       "milestones":  [
+
+                                                                      ],
+                                                       "achievements":  [
+
+                                                                        ],
+                                                       "activeChallenge":  null,
+                                                       "automations":  {
+
+                                                                       }
+                                                   },
+                                      "v":  {
+                                                "unlocked":  true,
+                                                "points":  "ee103911549353.47221",
+                                                "best":  "ee103911549353.47221",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "31",
+                                                                 "32",
+                                                                 "33"
+                                                             ],
+                                                "milestones":  [
+
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+
+                                                                }
+                                            },
+                                      "i":  {
+                                                "unlocked":  true,
+                                                "points":  "ee103911549352.67633",
+                                                "best":  "ee103911549352.67633",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "31",
+                                                                 "13",
+                                                                 "21",
+                                                                 "32",
+                                                                 "22",
+                                                                 "33",
+                                                                 "23"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+
+                                                                }
+                                            },
+                                      "r":  {
+                                                "unlocked":  true,
+                                                "points":  "5.377439853589711e30562220399",
+                                                "best":  "5.377439853589711e30562220399",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "31",
+                                                                 "32",
+                                                                 "33"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+
+                                                                }
+                                            },
+                                      "u":  {
+                                                "unlocked":  true,
+                                                "points":  "3.1754223030065187e2164823970",
+                                                "best":  "3.1754223030065187e2164823970",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "14",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "24"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1",
+                                                                   "2",
+                                                                   "3",
+                                                                   "4",
+                                                                   "5"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+                                                                    "auto":  true
+                                                                }
+                                            },
+                                      "s":  {
+                                                "unlocked":  true,
+                                                "points":  "6.723416083373874e3679261385",
+                                                "best":  "6.723416083373874e3679261385",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "14",
+                                                                 "15",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "24",
+                                                                 "25",
+                                                                 "31",
+                                                                 "32",
+                                                                 "33",
+                                                                 "34",
+                                                                 "35",
+                                                                 "41",
+                                                                 "42",
+                                                                 "43",
+                                                                 "44",
+                                                                 "45",
+                                                                 "51",
+                                                                 "52",
+                                                                 "53",
+                                                                 "54",
+                                                                 "55"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1",
+                                                                   "2",
+                                                                   "3"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+                                                                    "auto":  false
+                                                                }
+                                            },
+                                      "d":  {
+                                                "unlocked":  true,
+                                                "points":  "ee24528409314.339924",
+                                                "best":  "ee24528409314.339924",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "14",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "24",
+                                                                 "31",
+                                                                 "32",
+                                                                 "33",
+                                                                 "34",
+                                                                 "41",
+                                                                 "42",
+                                                                 "43",
+                                                                 "44"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1",
+                                                                   "2",
+                                                                   "3",
+                                                                   "4",
+                                                                   "5",
+                                                                   "6",
+                                                                   "7",
+                                                                   "8",
+                                                                   "9",
+                                                                   "10"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+                                                                    "auto":  true,
+                                                                    "autos":  true
+                                                                }
+                                            },
+                                      "f":  {
+                                                "unlocked":  true,
+                                                "points":  "ee31.48337410101661",
+                                                "best":  "ee31.48337410101661",
+                                                "upgrades":  [
+                                                                 "11",
+                                                                 "12",
+                                                                 "13",
+                                                                 "14",
+                                                                 "15",
+                                                                 "21",
+                                                                 "22",
+                                                                 "23",
+                                                                 "24",
+                                                                 "25",
+                                                                 "31",
+                                                                 "32",
+                                                                 "33",
+                                                                 "34",
+                                                                 "35",
+                                                                 "41",
+                                                                 "42",
+                                                                 "43",
+                                                                 "44",
+                                                                 "45",
+                                                                 "51",
+                                                                 "52",
+                                                                 "53",
+                                                                 "54",
+                                                                 "55",
+                                                                 "61",
+                                                                 "62",
+                                                                 "63",
+                                                                 "64",
+                                                                 "65",
+                                                                 "71",
+                                                                 "72",
+                                                                 "73",
+                                                                 "74",
+                                                                 "75",
+                                                                 "81",
+                                                                 "82",
+                                                                 "83",
+                                                                 "84",
+                                                                 "85",
+                                                                 "92",
+                                                                 "91",
+                                                                 "93",
+                                                                 "95",
+                                                                 "105",
+                                                                 "94",
+                                                                 "104",
+                                                                 "103",
+                                                                 "102",
+                                                                 "101",
+                                                                 "111",
+                                                                 "112",
+                                                                 "113",
+                                                                 "114",
+                                                                 "115",
+                                                                 "121",
+                                                                 "122",
+                                                                 "123",
+                                                                 "124",
+                                                                 "125",
+                                                                 "131",
+                                                                 "132",
+                                                                 "133",
+                                                                 "134",
+                                                                 "135",
+                                                                 "141",
+                                                                 "142",
+                                                                 "143",
+                                                                 "144",
+                                                                 "145",
+                                                                 "151",
+                                                                 "152",
+                                                                 "153",
+                                                                 "154",
+                                                                 "155",
+                                                                 "156",
+                                                                 "157",
+                                                                 "161",
+                                                                 "162",
+                                                                 "163",
+                                                                 "164",
+                                                                 "165",
+                                                                 "166",
+                                                                 "167",
+                                                                 "171",
+                                                                 "172",
+                                                                 "173",
+                                                                 "174",
+                                                                 "175",
+                                                                 "176",
+                                                                 "177",
+                                                                 "181",
+                                                                 "182",
+                                                                 "183",
+                                                                 "184",
+                                                                 "185",
+                                                                 "186",
+                                                                 "187"
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1",
+                                                                   "2",
+                                                                   "3",
+                                                                   "4",
+                                                                   "5",
+                                                                   "6",
+                                                                   "7",
+                                                                   "8",
+                                                                   "9",
+                                                                   "10",
+                                                                   "11",
+                                                                   "12",
+                                                                   "13",
+                                                                   "14",
+                                                                   "15",
+                                                                   "16",
+                                                                   "17",
+                                                                   "18",
+                                                                   "19",
+                                                                   "20",
+                                                                   "21"
+                                                               ],
+                                                "achievements":  [
+
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+                                                                    "fDimAuto":  [
+                                                                                     true,
+                                                                                     true,
+                                                                                     true,
+                                                                                     true,
+                                                                                     true,
+                                                                                     true,
+                                                                                     true,
+                                                                                     true
+                                                                                 ],
+                                                                    "crbauto":  true,
+                                                                    "rbauto":  true,
+                                                                    "iauto":  true,
+                                                                    "rmultauto":  true,
+                                                                    "cmultauto":  true,
+                                                                    "cdauto":  true,
+                                                                    "multauto":  true,
+                                                                    "boostauto":  true,
+                                                                    "multbauto":  true,
+                                                                    "sacauto":  true
+                                                                }
+                                            },
+                                      "in":  {
+                                                 "unlocked":  true,
+                                                 "points":  "68",
+                                                 "best":  "68",
+                                                 "upgrades":  [
+                                                                  "11",
+                                                                  "12",
+                                                                  "13",
+                                                                  "14",
+                                                                  "15",
+                                                                  "16",
+                                                                  "21",
+                                                                  "22",
+                                                                  "23",
+                                                                  "24",
+                                                                  "25",
+                                                                  "26",
+                                                                  "31",
+                                                                  "32",
+                                                                  "33",
+                                                                  "34",
+                                                                  "35",
+                                                                  "36",
+                                                                  "111",
+                                                                  "112",
+                                                                  "113",
+                                                                  "114",
+                                                                  "115",
+                                                                  "116",
+                                                                  "121",
+                                                                  "122",
+                                                                  "123",
+                                                                  "124",
+                                                                  "125",
+                                                                  "126",
+                                                                  "131",
+                                                                  "132",
+                                                                  "51",
+                                                                  "52",
+                                                                  "53",
+                                                                  "55",
+                                                                  "54",
+                                                                  "56",
+                                                                  "61",
+                                                                  "65",
+                                                                  "72",
+                                                                  "73",
+                                                                  "66",
+                                                                  "71",
+                                                                  "74",
+                                                                  "75",
+                                                                  "76",
+                                                                  "133",
+                                                                  "134",
+                                                                  "135",
+                                                                  "136",
+                                                                  "141",
+                                                                  "142",
+                                                                  "143",
+                                                                  "144",
+                                                                  "145",
+                                                                  "62",
+                                                                  "63",
+                                                                  "64",
+                                                                  "146",
+                                                                  "151",
+                                                                  "152",
+                                                                  "153"
+                                                              ],
+                                                 "milestones":  [
+                                                                    "0",
+                                                                    "1",
+                                                                    "2",
+                                                                    "3"
+                                                                ],
+                                                 "achievements":  [
+
+                                                                  ],
+                                                 "activeChallenge":  null,
+                                                 "automations":  {
+                                                                     "autob":  true
+                                                                 }
+                                             },
+                                      "stat":  {
+                                                   "unlocked":  true,
+                                                   "points":  "0",
+                                                   "best":  "0",
+                                                   "upgrades":  [
+
+                                                                ],
+                                                   "milestones":  [
+
+                                                                  ],
+                                                   "achievements":  [
+
+                                                                    ],
+                                                   "activeChallenge":  null,
+                                                   "automations":  {
+
+                                                                   }
+                                               },
+                                      "a":  {
+                                                "unlocked":  true,
+                                                "points":  "146",
+                                                "best":  "146",
+                                                "upgrades":  [
+
+                                                             ],
+                                                "milestones":  [
+                                                                   "0",
+                                                                   "1"
+                                                               ],
+                                                "achievements":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "15",
+                                                                     "16",
+                                                                     "24",
+                                                                     "25",
+                                                                     "54",
+                                                                     "71",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "26",
+                                                                     "35",
+                                                                     "51",
+                                                                     "53",
+                                                                     "63",
+                                                                     "52",
+                                                                     "41",
+                                                                     "42",
+                                                                     "43",
+                                                                     "44",
+                                                                     "45",
+                                                                     "73",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33",
+                                                                     "36",
+                                                                     "46",
+                                                                     "34",
+                                                                     "61",
+                                                                     "64",
+                                                                     "66",
+                                                                     "65",
+                                                                     "55",
+                                                                     "56",
+                                                                     "62",
+                                                                     "72",
+                                                                     "74",
+                                                                     "75",
+                                                                     "76",
+                                                                     "81"
+                                                                 ],
+                                                "activeChallenge":  null,
+                                                "automations":  {
+
+                                                                }
+                                            }
+                                  },
+                 "hidden":  false,
+                 "localStorageKeys":  [
+                                          "The-Plague-Tree-Vorona",
+                                          "The-Plague-Tree-Vorona_options"
+                                      ]
+             },
+    "fixture":  "caller-supplied disposable JSON fixture",
+    "settingsApplied":  {
+                            "notation":  "Cancer",
+                            "updateRate":  60,
+                            "offlineProd":  false
+                        },
+    "preTimingState":  {
+                           "notation":  "Cancer",
+                           "updateRate":  60,
+                           "offlineProd":  false,
+                           "hasNaNFlag":  true,
+                           "activeNaNAlert":  false,
+                           "frameCount":  629,
+                           "timePlayed":  2965.276056104448,
+                           "points":  "ee103911583355.71056",
+                           "playerLayers":  [
+                                                {
+                                                    "id":  "info-tab",
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "options-tab",
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "changelog-tab",
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "blank",
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "tree-tab",
+                                                    "unlocked":  true,
+                                                    "points":  "undefined",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "v",
+                                                    "unlocked":  true,
+                                                    "points":  "ee103911583342.27715",
+                                                    "best":  "ee103911583342.27715",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33"
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "i",
+                                                    "unlocked":  true,
+                                                    "points":  "ee103911583341.48126",
+                                                    "best":  "ee103911583341.48126",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "31",
+                                                                     "13",
+                                                                     "21",
+                                                                     "32",
+                                                                     "22",
+                                                                     "33",
+                                                                     "23"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "r",
+                                                    "unlocked":  true,
+                                                    "points":  "2.7409945537082088e30562230396",
+                                                    "best":  "2.7409945537082088e30562230396",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "u",
+                                                    "unlocked":  true,
+                                                    "points":  "1.1932480358018014e2164824679",
+                                                    "best":  "1.1932480358018014e2164824679",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "24"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1",
+                                                                       "2",
+                                                                       "3",
+                                                                       "4",
+                                                                       "5"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+                                                                        "auto":  true
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "s",
+                                                    "unlocked":  true,
+                                                    "points":  "1.7366573777482535e3679262597",
+                                                    "best":  "1.7366573777482535e3679262597",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "15",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "24",
+                                                                     "25",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33",
+                                                                     "34",
+                                                                     "35",
+                                                                     "41",
+                                                                     "42",
+                                                                     "43",
+                                                                     "44",
+                                                                     "45",
+                                                                     "51",
+                                                                     "52",
+                                                                     "53",
+                                                                     "54",
+                                                                     "55"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1",
+                                                                       "2",
+                                                                       "3"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+                                                                        "auto":  false
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "d",
+                                                    "unlocked":  true,
+                                                    "points":  "ee24528417343.72203",
+                                                    "best":  "ee24528417343.72203",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "24",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33",
+                                                                     "34",
+                                                                     "41",
+                                                                     "42",
+                                                                     "43",
+                                                                     "44"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1",
+                                                                       "2",
+                                                                       "3",
+                                                                       "4",
+                                                                       "5",
+                                                                       "6",
+                                                                       "7",
+                                                                       "8",
+                                                                       "9",
+                                                                       "10"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+                                                                        "auto":  true,
+                                                                        "autos":  true
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "f",
+                                                    "unlocked":  true,
+                                                    "points":  "ee31.48337448727397",
+                                                    "best":  "ee31.48337448727397",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "15",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "24",
+                                                                     "25",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33",
+                                                                     "34",
+                                                                     "35",
+                                                                     "41",
+                                                                     "42",
+                                                                     "43",
+                                                                     "44",
+                                                                     "45",
+                                                                     "51",
+                                                                     "52",
+                                                                     "53",
+                                                                     "54",
+                                                                     "55",
+                                                                     "61",
+                                                                     "62",
+                                                                     "63",
+                                                                     "64",
+                                                                     "65",
+                                                                     "71",
+                                                                     "72",
+                                                                     "73",
+                                                                     "74",
+                                                                     "75",
+                                                                     "81",
+                                                                     "82",
+                                                                     "83",
+                                                                     "84",
+                                                                     "85",
+                                                                     "92",
+                                                                     "91",
+                                                                     "93",
+                                                                     "95",
+                                                                     "105",
+                                                                     "94",
+                                                                     "104",
+                                                                     "103",
+                                                                     "102",
+                                                                     "101",
+                                                                     "111",
+                                                                     "112",
+                                                                     "113",
+                                                                     "114",
+                                                                     "115",
+                                                                     "121",
+                                                                     "122",
+                                                                     "123",
+                                                                     "124",
+                                                                     "125",
+                                                                     "131",
+                                                                     "132",
+                                                                     "133",
+                                                                     "134",
+                                                                     "135",
+                                                                     "141",
+                                                                     "142",
+                                                                     "143",
+                                                                     "144",
+                                                                     "145",
+                                                                     "151",
+                                                                     "152",
+                                                                     "153",
+                                                                     "154",
+                                                                     "155",
+                                                                     "156",
+                                                                     "157",
+                                                                     "161",
+                                                                     "162",
+                                                                     "163",
+                                                                     "164",
+                                                                     "165",
+                                                                     "166",
+                                                                     "167",
+                                                                     "171",
+                                                                     "172",
+                                                                     "173",
+                                                                     "174",
+                                                                     "175",
+                                                                     "176",
+                                                                     "177",
+                                                                     "181",
+                                                                     "182",
+                                                                     "183",
+                                                                     "184",
+                                                                     "185",
+                                                                     "186",
+                                                                     "187"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1",
+                                                                       "2",
+                                                                       "3",
+                                                                       "4",
+                                                                       "5",
+                                                                       "6",
+                                                                       "7",
+                                                                       "8",
+                                                                       "9",
+                                                                       "10",
+                                                                       "11",
+                                                                       "12",
+                                                                       "13",
+                                                                       "14",
+                                                                       "15",
+                                                                       "16",
+                                                                       "17",
+                                                                       "18",
+                                                                       "19",
+                                                                       "20",
+                                                                       "21"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+                                                                        "fDimAuto":  [
+                                                                                         true,
+                                                                                         true,
+                                                                                         true,
+                                                                                         true,
+                                                                                         true,
+                                                                                         true,
+                                                                                         true,
+                                                                                         true
+                                                                                     ],
+                                                                        "crbauto":  true,
+                                                                        "rbauto":  true,
+                                                                        "iauto":  true,
+                                                                        "rmultauto":  true,
+                                                                        "cmultauto":  true,
+                                                                        "cdauto":  true,
+                                                                        "multauto":  true,
+                                                                        "boostauto":  true,
+                                                                        "multbauto":  true,
+                                                                        "sacauto":  true
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "in",
+                                                    "unlocked":  true,
+                                                    "points":  "68",
+                                                    "best":  "68",
+                                                    "upgrades":  [
+                                                                     "11",
+                                                                     "12",
+                                                                     "13",
+                                                                     "14",
+                                                                     "15",
+                                                                     "16",
+                                                                     "21",
+                                                                     "22",
+                                                                     "23",
+                                                                     "24",
+                                                                     "25",
+                                                                     "26",
+                                                                     "31",
+                                                                     "32",
+                                                                     "33",
+                                                                     "34",
+                                                                     "35",
+                                                                     "36",
+                                                                     "111",
+                                                                     "112",
+                                                                     "113",
+                                                                     "114",
+                                                                     "115",
+                                                                     "116",
+                                                                     "121",
+                                                                     "122",
+                                                                     "123",
+                                                                     "124",
+                                                                     "125",
+                                                                     "126",
+                                                                     "131",
+                                                                     "132",
+                                                                     "51",
+                                                                     "52",
+                                                                     "53",
+                                                                     "55",
+                                                                     "54",
+                                                                     "56",
+                                                                     "61",
+                                                                     "65",
+                                                                     "72",
+                                                                     "73",
+                                                                     "66",
+                                                                     "71",
+                                                                     "74",
+                                                                     "75",
+                                                                     "76",
+                                                                     "133",
+                                                                     "134",
+                                                                     "135",
+                                                                     "136",
+                                                                     "141",
+                                                                     "142",
+                                                                     "143",
+                                                                     "144",
+                                                                     "145",
+                                                                     "62",
+                                                                     "63",
+                                                                     "64",
+                                                                     "146",
+                                                                     "151",
+                                                                     "152",
+                                                                     "153"
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1",
+                                                                       "2",
+                                                                       "3"
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+                                                                        "autob":  true
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "stat",
+                                                    "unlocked":  true,
+                                                    "points":  "0",
+                                                    "best":  "0",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+
+                                                                   ],
+                                                    "achievements":  [
+
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                },
+                                                {
+                                                    "id":  "a",
+                                                    "unlocked":  true,
+                                                    "points":  "146",
+                                                    "best":  "146",
+                                                    "upgrades":  [
+
+                                                                 ],
+                                                    "milestones":  [
+                                                                       "0",
+                                                                       "1"
+                                                                   ],
+                                                    "achievements":  [
+                                                                         "11",
+                                                                         "12",
+                                                                         "13",
+                                                                         "14",
+                                                                         "15",
+                                                                         "16",
+                                                                         "24",
+                                                                         "25",
+                                                                         "54",
+                                                                         "71",
+                                                                         "21",
+                                                                         "22",
+                                                                         "23",
+                                                                         "26",
+                                                                         "35",
+                                                                         "51",
+                                                                         "53",
+                                                                         "63",
+                                                                         "52",
+                                                                         "41",
+                                                                         "42",
+                                                                         "43",
+                                                                         "44",
+                                                                         "45",
+                                                                         "73",
+                                                                         "31",
+                                                                         "32",
+                                                                         "33",
+                                                                         "36",
+                                                                         "46",
+                                                                         "34",
+                                                                         "61",
+                                                                         "64",
+                                                                         "66",
+                                                                         "65",
+                                                                         "55",
+                                                                         "56",
+                                                                         "62",
+                                                                         "72",
+                                                                         "74",
+                                                                         "75",
+                                                                         "76",
+                                                                         "81"
+                                                                     ],
+                                                    "activeChallenge":  null,
+                                                    "automations":  {
+
+                                                                    }
+                                                }
+                                            ]
+                       },
+    "progressionCheck":  {
+                             "baselineTimePlayedDelta":  5.021000000036111,
+                             "baselinePointsStart":  "ee103911583355.71056",
+                             "baselinePointsEnd":  "ee103911598789.09045",
+                             "final":  {
+                                           "frameCount":  1534,
+                                           "timePlayed":  2980.3190561045517,
+                                           "points":  "ee103911628159.60582",
+                                           "pointGen":  "ee103911628159.60582",
+                                           "notation":  "Cancer",
+                                           "updateRate":  60,
+                                           "offlineProd":  false,
+                                           "hasNaNFlag":  true,
+                                           "activeNaNAlert":  false,
+                                           "savedKeys":  [
+                                                             "The-Plague-Tree-Vorona",
+                                                             "The-Plague-Tree-Vorona_options"
+                                                         ]
+                                       }
+                         },
+    "baseline":  {
+                     "startUtc":  "2026-11-21T09:37:35.050Z",
+                     "endUtc":  "2026-11-21T09:37:40.062Z",
+                     "requestedSeconds":  5,
+                     "actualWallSeconds":  5.012,
+                     "completedUpdates":  302,
+                     "updatesPerSecond":  60.4,
+                     "timePlayedSeconds":  5.021000000036111,
+                     "cdpDelta":  {
+                                      "TaskDuration":  2.8459440000000003,
+                                      "ScriptDuration":  1.5822900000000004,
+                                      "LayoutDuration":  0.215526,
+                                      "RecalcStyleDuration":  0.12664499999999995,
+                                      "JSHeapUsedSize":  {
+                                                             "start":  23713948,
+                                                             "end":  31447092,
+                                                             "delta":  7733144
+                                                         },
+                                      "Nodes":  {
+                                                    "start":  1235,
+                                                    "end":  3739,
+                                                    "delta":  2504
+                                                },
+                                      "JSEventListeners":  {
+                                                               "start":  45,
+                                                               "end":  45,
+                                                               "delta":  0
+                                                           }
+                                  },
+                     "animationFramePacing":  {
+                                                  "frames":  715,
+                                                  "medianIntervalMs":  7,
+                                                  "p95IntervalMs":  7.100000000000364,
+                                                  "intervalsOver24ms":  0
+                                              }
+                 },
+    "diagnostic":  {
+                       "seconds":  10,
+                       "instrumentationOverheadSeparateFromBaseline":  true,
+                       "drawTree":  {
+                                        "calls":  20,
+                                        "ms":  16.000000059604645
+                                    },
+                       "domIdLookupsInDraw":  1320,
+                       "rectReadsInDraw":  640,
+                       "functions":  {
+                                         "format":  {
+                                                        "calls":  12210,
+                                                        "ms":  246.59999871253967
+                                                    },
+                                         "updateTemp":  {
+                                                            "calls":  603,
+                                                            "ms":  2463.2000000178814
+                                                        },
+                                         "gameLoop":  {
+                                                          "calls":  603,
+                                                          "ms":  769.2000001370907
+                                                      },
+                                         "vueRender":  {
+                                                           "calls":  6935,
+                                                           "ms":  531.3999986946583
+                                                       },
+                                         "vueUpdate":  {
+                                                           "calls":  6935,
+                                                           "ms":  337.40000081062317
+                                                       }
+                                     },
+                       "activeDraw":  false,
+                       "updateTempAttribution":  {
+                                                     "updateTempOnce":  {
+                                                                            "incremental":  {
+                                                                                                "calls":  603,
+                                                                                                "entries":  0,
+                                                                                                "inclusiveMs":  2457.600000023842,
+                                                                                                "exclusiveMs":  222.09999957680702,
+                                                                                                "writeCalls":  35204,
+                                                                                                "changedWrites":  12512,
+                                                                                                "unchangedWrites":  22692
+                                                                                            }
+                                                                        },
+                                                     "tempLists":  {
+                                                                       "always":  {
+                                                                                      "calls":  603,
+                                                                                      "entries":  54270,
+                                                                                      "inclusiveMs":  292.19999980926514,
+                                                                                      "exclusiveMs":  292.19999980926514,
+                                                                                      "category":  "always",
+                                                                                      "writeCalls":  54270,
+                                                                                      "changedWrites":  10880,
+                                                                                      "unchangedWrites":  43390
+                                                                                  }
+                                                                   },
+                                                     "adaptiveByLayer":  {
+                                                                             "info-tab":  {
+                                                                                              "calls":  603,
+                                                                                              "entries":  0,
+                                                                                              "inclusiveMs":  0.8999999463558197,
+                                                                                              "exclusiveMs":  0.8999999463558197,
+                                                                                              "category":  "adaptive",
+                                                                                              "layer":  "info-tab"
+                                                                                          },
+                                                                             "changelog-tab":  {
+                                                                                                   "calls":  603,
+                                                                                                   "entries":  0,
+                                                                                                   "inclusiveMs":  0.40000003576278687,
+                                                                                                   "exclusiveMs":  0.40000003576278687,
+                                                                                                   "category":  "adaptive",
+                                                                                                   "layer":  "changelog-tab"
+                                                                                               },
+                                                                             "blank":  {
+                                                                                           "calls":  603,
+                                                                                           "entries":  0,
+                                                                                           "inclusiveMs":  0.29999998211860657,
+                                                                                           "exclusiveMs":  0.29999998211860657,
+                                                                                           "category":  "adaptive",
+                                                                                           "layer":  "blank"
+                                                                                       },
+                                                                             "tree-tab":  {
+                                                                                              "calls":  603,
+                                                                                              "entries":  0,
+                                                                                              "inclusiveMs":  0.19999998807907104,
+                                                                                              "exclusiveMs":  0.19999998807907104,
+                                                                                              "category":  "adaptive",
+                                                                                              "layer":  "tree-tab"
+                                                                                          },
+                                                                             "v":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  13869,
+                                                                                       "inclusiveMs":  99.80000072717667,
+                                                                                       "exclusiveMs":  99.80000072717667,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "v",
+                                                                                       "writeCalls":  5277,
+                                                                                       "changedWrites":  3616,
+                                                                                       "unchangedWrites":  1661
+                                                                                   },
+                                                                             "i":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  13266,
+                                                                                       "inclusiveMs":  43.99999976158142,
+                                                                                       "exclusiveMs":  43.99999976158142,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "i",
+                                                                                       "writeCalls":  5127,
+                                                                                       "changedWrites":  3621,
+                                                                                       "unchangedWrites":  1506
+                                                                                   },
+                                                                             "r":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  13266,
+                                                                                       "inclusiveMs":  43.400000125169754,
+                                                                                       "exclusiveMs":  43.400000125169754,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "r",
+                                                                                       "writeCalls":  4974,
+                                                                                       "changedWrites":  3316,
+                                                                                       "unchangedWrites":  1658
+                                                                                   },
+                                                                             "u":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  23517,
+                                                                                       "inclusiveMs":  68.19999971985817,
+                                                                                       "exclusiveMs":  68.19999971985817,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "u",
+                                                                                       "writeCalls":  8294,
+                                                                                       "changedWrites":  4828,
+                                                                                       "unchangedWrites":  3466
+                                                                                   },
+                                                                             "s":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  86832,
+                                                                                       "inclusiveMs":  204.90000012516975,
+                                                                                       "exclusiveMs":  204.90000012516975,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "s",
+                                                                                       "writeCalls":  30437,
+                                                                                       "changedWrites":  16545,
+                                                                                       "unchangedWrites":  13892
+                                                                                   },
+                                                                             "d":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  36783,
+                                                                                       "inclusiveMs":  83.70000007748604,
+                                                                                       "exclusiveMs":  83.70000007748604,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "d",
+                                                                                       "writeCalls":  13293,
+                                                                                       "changedWrites":  6968,
+                                                                                       "unchangedWrites":  6325
+                                                                                   },
+                                                                             "f":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  424512,
+                                                                                       "inclusiveMs":  582.6999999582767,
+                                                                                       "exclusiveMs":  582.0999999642372,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "f",
+                                                                                       "writeCalls":  133416,
+                                                                                       "changedWrites":  51920,
+                                                                                       "unchangedWrites":  81496
+                                                                                   },
+                                                                             "in":  {
+                                                                                        "calls":  603,
+                                                                                        "entries":  152559,
+                                                                                        "inclusiveMs":  256.0000002980232,
+                                                                                        "exclusiveMs":  256.0000002980232,
+                                                                                        "category":  "adaptive",
+                                                                                        "layer":  "in",
+                                                                                        "writeCalls":  46738,
+                                                                                        "changedWrites":  17188,
+                                                                                        "unchangedWrites":  29550
+                                                                                    },
+                                                                             "stat":  {
+                                                                                          "calls":  603,
+                                                                                          "entries":  0,
+                                                                                          "inclusiveMs":  0.40000006556510925,
+                                                                                          "exclusiveMs":  0.40000006556510925,
+                                                                                          "category":  "adaptive",
+                                                                                          "layer":  "stat"
+                                                                                      },
+                                                                             "a":  {
+                                                                                       "calls":  603,
+                                                                                       "entries":  1206,
+                                                                                       "inclusiveMs":  3.8000000417232513,
+                                                                                       "exclusiveMs":  3.8000000417232513,
+                                                                                       "category":  "adaptive",
+                                                                                       "layer":  "a",
+                                                                                       "writeCalls":  453,
+                                                                                       "changedWrites":  302,
+                                                                                       "unchangedWrites":  151
+                                                                                   }
+                                                                         },
+                                                     "visibleByLayer":  {
+                                                                            "options-tab":  {
+                                                                                                "calls":  603,
+                                                                                                "entries":  0,
+                                                                                                "inclusiveMs":  0.19999998807907104,
+                                                                                                "exclusiveMs":  0.19999998807907104,
+                                                                                                "category":  "visible",
+                                                                                                "layer":  "options-tab"
+                                                                                            }
+                                                                        },
+                                                     "textByLayer":  {
+                                                                         "options-tab":  {
+                                                                                             "calls":  603,
+                                                                                             "entries":  0,
+                                                                                             "inclusiveMs":  0,
+                                                                                             "exclusiveMs":  0,
+                                                                                             "category":  "text",
+                                                                                             "layer":  "options-tab"
+                                                                                         }
+                                                                     },
+                                                     "prestigeByLayer":  {
+                                                                             "info-tab":  {
+                                                                                              "getResetGain":  {
+                                                                                                                   "calls":  302,
+                                                                                                                   "entries":  0,
+                                                                                                                   "inclusiveMs":  0.5999999940395355,
+                                                                                                                   "exclusiveMs":  0.5999999940395355
+                                                                                                               },
+                                                                                              "getNextAt":  {
+                                                                                                                "calls":  302,
+                                                                                                                "entries":  0,
+                                                                                                                "inclusiveMs":  0.7999999821186066,
+                                                                                                                "exclusiveMs":  0.7999999821186066
+                                                                                                            },
+                                                                                              "canReset":  {
+                                                                                                               "calls":  302,
+                                                                                                               "entries":  0,
+                                                                                                               "inclusiveMs":  0.5,
+                                                                                                               "exclusiveMs":  0.5
+                                                                                                           },
+                                                                                              "shouldNotify":  {
+                                                                                                                   "calls":  151,
+                                                                                                                   "entries":  0,
+                                                                                                                   "inclusiveMs":  0.7000000476837158,
+                                                                                                                   "exclusiveMs":  0.7000000476837158
+                                                                                                               },
+                                                                                              "prestigeNotify":  {
+                                                                                                                     "calls":  151,
+                                                                                                                     "entries":  0,
+                                                                                                                     "inclusiveMs":  0.3999999761581421,
+                                                                                                                     "exclusiveMs":  0.3999999761581421
+                                                                                                                 }
+                                                                                          },
+                                                                             "options-tab":  {
+                                                                                                 "getResetGain":  {
+                                                                                                                      "calls":  603,
+                                                                                                                      "entries":  0,
+                                                                                                                      "inclusiveMs":  0.30000001192092896,
+                                                                                                                      "exclusiveMs":  0.30000001192092896
+                                                                                                                  },
+                                                                                                 "getNextAt":  {
+                                                                                                                   "calls":  603,
+                                                                                                                   "entries":  0,
+                                                                                                                   "inclusiveMs":  0.5000000298023224,
+                                                                                                                   "exclusiveMs":  0.5000000298023224
+                                                                                                               },
+                                                                                                 "canReset":  {
+                                                                                                                  "calls":  603,
+                                                                                                                  "entries":  0,
+                                                                                                                  "inclusiveMs":  0.800000011920929,
+                                                                                                                  "exclusiveMs":  0.800000011920929
+                                                                                                              },
+                                                                                                 "shouldNotify":  {
+                                                                                                                      "calls":  151,
+                                                                                                                      "entries":  0,
+                                                                                                                      "inclusiveMs":  0.29999998211860657,
+                                                                                                                      "exclusiveMs":  0.29999998211860657
+                                                                                                                  },
+                                                                                                 "prestigeNotify":  {
+                                                                                                                        "calls":  151,
+                                                                                                                        "entries":  0,
+                                                                                                                        "inclusiveMs":  0.29999998211860657,
+                                                                                                                        "exclusiveMs":  0.29999998211860657
+                                                                                                                    }
+                                                                                             },
+                                                                             "changelog-tab":  {
+                                                                                                   "getResetGain":  {
+                                                                                                                        "calls":  302,
+                                                                                                                        "entries":  0,
+                                                                                                                        "inclusiveMs":  0.40000003576278687,
+                                                                                                                        "exclusiveMs":  0.40000003576278687
+                                                                                                                    },
+                                                                                                   "getNextAt":  {
+                                                                                                                     "calls":  302,
+                                                                                                                     "entries":  0,
+                                                                                                                     "inclusiveMs":  0.19999998807907104,
+                                                                                                                     "exclusiveMs":  0.19999998807907104
+                                                                                                                 },
+                                                                                                   "canReset":  {
+                                                                                                                    "calls":  302,
+                                                                                                                    "entries":  0,
+                                                                                                                    "inclusiveMs":  0.29999998211860657,
+                                                                                                                    "exclusiveMs":  0.29999998211860657
+                                                                                                                },
+                                                                                                   "shouldNotify":  {
+                                                                                                                        "calls":  151,
+                                                                                                                        "entries":  0,
+                                                                                                                        "inclusiveMs":  0.3999999761581421,
+                                                                                                                        "exclusiveMs":  0.3999999761581421
+                                                                                                                    },
+                                                                                                   "prestigeNotify":  {
+                                                                                                                          "calls":  151,
+                                                                                                                          "entries":  0,
+                                                                                                                          "inclusiveMs":  0.3999999761581421,
+                                                                                                                          "exclusiveMs":  0.3999999761581421
+                                                                                                                      }
+                                                                                               },
+                                                                             "tree-tab":  {
+                                                                                              "getResetGain":  {
+                                                                                                                   "calls":  302,
+                                                                                                                   "entries":  0,
+                                                                                                                   "inclusiveMs":  0.3999999761581421,
+                                                                                                                   "exclusiveMs":  0.3999999761581421
+                                                                                                               },
+                                                                                              "getNextAt":  {
+                                                                                                                "calls":  302,
+                                                                                                                "entries":  0,
+                                                                                                                "inclusiveMs":  0.30000004172325134,
+                                                                                                                "exclusiveMs":  0.30000004172325134
+                                                                                                            },
+                                                                                              "canReset":  {
+                                                                                                               "calls":  302,
+                                                                                                               "entries":  0,
+                                                                                                               "inclusiveMs":  0.40000003576278687,
+                                                                                                               "exclusiveMs":  0.40000003576278687
+                                                                                                           },
+                                                                                              "shouldNotify":  {
+                                                                                                                   "calls":  151,
+                                                                                                                   "entries":  0,
+                                                                                                                   "inclusiveMs":  0.19999998807907104,
+                                                                                                                   "exclusiveMs":  0.19999998807907104
+                                                                                                               },
+                                                                                              "prestigeNotify":  {
+                                                                                                                     "calls":  151,
+                                                                                                                     "entries":  0,
+                                                                                                                     "inclusiveMs":  0.10000002384185791,
+                                                                                                                     "exclusiveMs":  0.10000002384185791
+                                                                                                                 }
+                                                                                          },
+                                                                             "v":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  11.799999922513962,
+                                                                                                            "exclusiveMs":  11.799999922513962
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  603,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  9.399999916553497,
+                                                                                                         "exclusiveMs":  9.399999916553497
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1,
+                                                                                                        "exclusiveMs":  1
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  2.8999999463558197,
+                                                                                                            "exclusiveMs":  2.8999999463558197
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.29999998211860657,
+                                                                                                              "exclusiveMs":  0.29999998211860657
+                                                                                                          }
+                                                                                   },
+                                                                             "i":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  8.099999785423279,
+                                                                                                            "exclusiveMs":  8.099999785423279
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  603,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  8.10000005364418,
+                                                                                                         "exclusiveMs":  8.10000005364418
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1.0999999940395355,
+                                                                                                        "exclusiveMs":  1.0999999940395355
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  1.7000000476837158,
+                                                                                                            "exclusiveMs":  1.7000000476837158
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.3999999761581421,
+                                                                                                              "exclusiveMs":  0.3999999761581421
+                                                                                                          }
+                                                                                   },
+                                                                             "r":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  13.500000029802322,
+                                                                                                            "exclusiveMs":  13.500000029802322
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  753,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  9.400000005960464,
+                                                                                                         "exclusiveMs":  9.400000005960464
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1,
+                                                                                                        "exclusiveMs":  1
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  150,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  1.899999976158142,
+                                                                                                            "exclusiveMs":  1.899999976158142
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  150,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.20000001788139343,
+                                                                                                              "exclusiveMs":  0.20000001788139343
+                                                                                                          }
+                                                                                   },
+                                                                             "u":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  192.50000002980232,
+                                                                                                            "exclusiveMs":  192.50000002980232
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  754,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  13.800000160932541,
+                                                                                                         "exclusiveMs":  13.800000160932541
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  2.8999999463558197,
+                                                                                                        "exclusiveMs":  2.8999999463558197
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  1.5999999642372131,
+                                                                                                            "exclusiveMs":  1.5999999642372131
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.4999999701976776,
+                                                                                                              "exclusiveMs":  0.4999999701976776
+                                                                                                          }
+                                                                                   },
+                                                                             "s":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  118.7999999821186,
+                                                                                                            "exclusiveMs":  118.7999999821186
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  754,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  12.999999970197678,
+                                                                                                         "exclusiveMs":  12.999999970197678
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1.5,
+                                                                                                        "exclusiveMs":  1.5
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  4.300000101327896,
+                                                                                                            "exclusiveMs":  4.300000101327896
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  1.0999999344348907,
+                                                                                                              "exclusiveMs":  1.0999999344348907
+                                                                                                          }
+                                                                                   },
+                                                                             "d":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  11.20000022649765,
+                                                                                                            "exclusiveMs":  11.20000022649765
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  603,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  8.799999952316284,
+                                                                                                         "exclusiveMs":  8.799999952316284
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  603,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1.4999999701976776,
+                                                                                                        "exclusiveMs":  1.4999999701976776
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  2.6999999582767487,
+                                                                                                            "exclusiveMs":  2.6999999582767487
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.800000011920929,
+                                                                                                              "exclusiveMs":  0.800000011920929
+                                                                                                          }
+                                                                                   },
+                                                                             "f":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  603,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  9.900000154972076,
+                                                                                                            "exclusiveMs":  9.900000154972076
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  753,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  14.499999821186066,
+                                                                                                         "exclusiveMs":  14.499999821186066
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  754,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  1.7999999523162842,
+                                                                                                        "exclusiveMs":  1.7999999523162842
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  150,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  11.500000178813934,
+                                                                                                            "exclusiveMs":  11.500000178813934
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  150,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.30000001192092896,
+                                                                                                              "exclusiveMs":  0.30000001192092896
+                                                                                                          }
+                                                                                   },
+                                                                             "a":  {
+                                                                                       "getResetGain":  {
+                                                                                                            "calls":  302,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  0.09999999403953552,
+                                                                                                            "exclusiveMs":  0.09999999403953552
+                                                                                                        },
+                                                                                       "getNextAt":  {
+                                                                                                         "calls":  302,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  0.4000000059604645,
+                                                                                                         "exclusiveMs":  0.4000000059604645
+                                                                                                     },
+                                                                                       "canReset":  {
+                                                                                                        "calls":  302,
+                                                                                                        "entries":  0,
+                                                                                                        "inclusiveMs":  0.6000000238418579,
+                                                                                                        "exclusiveMs":  0.6000000238418579
+                                                                                                    },
+                                                                                       "shouldNotify":  {
+                                                                                                            "calls":  151,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  0.5999999940395355,
+                                                                                                            "exclusiveMs":  0.5999999940395355
+                                                                                                        },
+                                                                                       "prestigeNotify":  {
+                                                                                                              "calls":  151,
+                                                                                                              "entries":  0,
+                                                                                                              "inclusiveMs":  0.30000001192092896,
+                                                                                                              "exclusiveMs":  0.30000001192092896
+                                                                                                          }
+                                                                                   },
+                                                                             "blank":  {
+                                                                                           "getResetGain":  {
+                                                                                                                "calls":  301,
+                                                                                                                "entries":  0,
+                                                                                                                "inclusiveMs":  0.4999999701976776,
+                                                                                                                "exclusiveMs":  0.4999999701976776
+                                                                                                            },
+                                                                                           "getNextAt":  {
+                                                                                                             "calls":  301,
+                                                                                                             "entries":  0,
+                                                                                                             "inclusiveMs":  0.5999999940395355,
+                                                                                                             "exclusiveMs":  0.5999999940395355
+                                                                                                         },
+                                                                                           "canReset":  {
+                                                                                                            "calls":  301,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  0,
+                                                                                                            "exclusiveMs":  0
+                                                                                                        },
+                                                                                           "shouldNotify":  {
+                                                                                                                "calls":  150,
+                                                                                                                "entries":  0,
+                                                                                                                "inclusiveMs":  0.09999999403953552,
+                                                                                                                "exclusiveMs":  0.09999999403953552
+                                                                                                            },
+                                                                                           "prestigeNotify":  {
+                                                                                                                  "calls":  150,
+                                                                                                                  "entries":  0,
+                                                                                                                  "inclusiveMs":  0.29999998211860657,
+                                                                                                                  "exclusiveMs":  0.29999998211860657
+                                                                                                              }
+                                                                                       },
+                                                                             "stat":  {
+                                                                                          "getResetGain":  {
+                                                                                                               "calls":  301,
+                                                                                                               "entries":  0,
+                                                                                                               "inclusiveMs":  0.5999999642372131,
+                                                                                                               "exclusiveMs":  0.5999999642372131
+                                                                                                           },
+                                                                                          "getNextAt":  {
+                                                                                                            "calls":  301,
+                                                                                                            "entries":  0,
+                                                                                                            "inclusiveMs":  0.4000000059604645,
+                                                                                                            "exclusiveMs":  0.4000000059604645
+                                                                                                        },
+                                                                                          "canReset":  {
+                                                                                                           "calls":  301,
+                                                                                                           "entries":  0,
+                                                                                                           "inclusiveMs":  0.6000000238418579,
+                                                                                                           "exclusiveMs":  0.6000000238418579
+                                                                                                       },
+                                                                                          "shouldNotify":  {
+                                                                                                               "calls":  151,
+                                                                                                               "entries":  0,
+                                                                                                               "inclusiveMs":  0.5999999642372131,
+                                                                                                               "exclusiveMs":  0.5999999642372131
+                                                                                                           },
+                                                                                          "prestigeNotify":  {
+                                                                                                                 "calls":  151,
+                                                                                                                 "entries":  0,
+                                                                                                                 "inclusiveMs":  0.4000000059604645,
+                                                                                                                 "exclusiveMs":  0.4000000059604645
+                                                                                                             }
+                                                                                      },
+                                                                             "in":  {
+                                                                                        "shouldNotify":  {
+                                                                                                             "calls":  151,
+                                                                                                             "entries":  0,
+                                                                                                             "inclusiveMs":  8.500000029802322,
+                                                                                                             "exclusiveMs":  8.500000029802322
+                                                                                                         },
+                                                                                        "prestigeNotify":  {
+                                                                                                               "calls":  151,
+                                                                                                               "entries":  0,
+                                                                                                               "inclusiveMs":  1.399999976158142,
+                                                                                                               "exclusiveMs":  1.399999976158142
+                                                                                                           },
+                                                                                        "getResetGain":  {
+                                                                                                             "calls":  75,
+                                                                                                             "entries":  0,
+                                                                                                             "inclusiveMs":  0.09999999403953552,
+                                                                                                             "exclusiveMs":  0.09999999403953552
+                                                                                                         },
+                                                                                        "getNextAt":  {
+                                                                                                          "calls":  75,
+                                                                                                          "entries":  0,
+                                                                                                          "inclusiveMs":  1.899999976158142,
+                                                                                                          "exclusiveMs":  1.899999976158142
+                                                                                                      },
+                                                                                        "canReset":  {
+                                                                                                         "calls":  75,
+                                                                                                         "entries":  0,
+                                                                                                         "inclusiveMs":  0.20000004768371582,
+                                                                                                         "exclusiveMs":  0.20000004768371582
+                                                                                                     }
+                                                                                    }
+                                                                         },
+                                                     "setTempValue":  {
+                                                                          "calls":  337483,
+                                                                          "changed":  131696,
+                                                                          "unchanged":  205787
+                                                                      },
+                                                     "otherFunctions":  {
+                                                                            "getPointGen":  {
+                                                                                                "calls":  603,
+                                                                                                "entries":  0,
+                                                                                                "inclusiveMs":  43.69999983906746,
+                                                                                                "exclusiveMs":  43.69999983906746
+                                                                                            },
+                                                                            "readData":  {
+                                                                                             "calls":  603,
+                                                                                             "entries":  0,
+                                                                                             "inclusiveMs":  1,
+                                                                                             "exclusiveMs":  1
+                                                                                         }
+                                                                        },
+                                                     "stackDepth":  0
+                                                 }
+                   },
+    "exceptions":  [
+
+                   ],
+    "consoleErrors":  [
+
+                      ],
+    "failedRequests":  [
+
+                       ],
+    "processTree":  {
+                        "sampleCount":  4,
+                        "sampledWallSeconds":  5.012,
+                        "cpuMs":  8484.9,
+                        "cpuPercentOfOneCore":  169.3,
+                        "averageWorkingSetMiB":  1198,
+                        "peakWorkingSetMiB":  1262.1,
+                        "averagePrivateMiB":  738,
+                        "peakPrivateMiB":  767.7,
+                        "note":  "Coarse 1-second process-tree samples; values near the phase boundaries may include a partial neighboring interval."
+                    },
+    "conditions":  {
+                       "entry":  "index.html",
+                       "url":  "http://127.0.0.1:58243/index.html",
+                       "browser":  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+                       "browserMode":  "headless Chromium, disposable profile",
+                       "viewport":  "1280x800, DPR 1",
+                       "warmupSeconds":  10,
+                       "sampleSeconds":  5,
+                       "diagnosticSeconds":  10,
+                       "fixture":  true,
+                       "serverBind":  "127.0.0.1 only",
+                       "environment":  {
+                                           "os":  "Microsoft Windows NT 10.0.26200.0",
+                                           "processorCount":  12,
+                                           "powerShell":  "5.1.26100.9711",
+                                           "node":  "v25.2.1",
+                                           "python":  "Python 3.15.0"
+                                       },
+                       "sampledProcessDetails":  [
+                                                     {
+                                                         "at":  "2026-11-21T09:37:50.0648976Z",
+                                                         "phase":  "diagnostic",
+                                                         "cpuDeltaMs":  1579,
+                                                         "workingBytes":  1126264832,
+                                                         "privateBytes":  728735744,
+                                                         "processes":  13
+                                                     }
+                                                 ]
+                   },
+    "sourceState":  {
+                        "commit":  "27648dd6c35dda28482c50952b561ccb88e200f8",
+                        "status":  [
+                                       " M js/game.js",
+                                       " M js/technical/break_eternity.js",
+                                       "?? PlagueTreeSave.txt",
+                                       "?? tools/"
+                                   ],
+                        "hashes":  [
+                                       {
+                                           "path":  "index.html",
+                                           "sha256":  "27EEB492A506E47069E3DD1F5A63316C677C9E4B16EB2329EC3844E4AB64E8DB"
+                                       },
+                                       {
+                                           "path":  "js/game.js",
+                                           "sha256":  "28B0B3839115E15702F9609341C1E3D153B001906A27CA5FF0792F54806BFD92"
+                                       },
+                                       {
+                                           "path":  "js/technical/temp.js",
+                                           "sha256":  "8D71764A43B496B9EFF9DD4334EB4108F7D59D475BE66927BBFB62724A613D78"
+                                       },
+                                       {
+                                           "path":  "js/technical/canvas.js",
+                                           "sha256":  "8C305AC04F4C09E8FBC67E592D54B6561F9538B7E8DCB7F84F14E21A2557A961"
+                                       },
+                                       {
+                                           "path":  "js/technical/break_eternity.js",
+                                           "sha256":  "5A93D4D177B8820D4CA30810106102ADCF689A8DB1182D495B5EACED376AD47E"
+                                       }
+                                   ]
+                    }
+}

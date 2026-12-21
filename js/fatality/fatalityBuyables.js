@@ -165,7 +165,7 @@ function makeCasualtyDim(id, c) {
     const bought = () => player.f.cDimsBought[idx]
     const free = () => hasMilestone("f", 19)
 
-    return {
+    const dimension = {
         title: "Casualty Dimension " + (idx + 1),
         bought,
         total() { return getBuyableAmount("f", id) },
@@ -213,6 +213,8 @@ function makeCasualtyDim(id, c) {
         },
         style: affordStyle(id),
     }
+    dimension.base.tempInputs = () => [tmp.f.multPerCD, tmp.f.cmultExp]
+    return dimension
 }
 
 // =====================================================================================================

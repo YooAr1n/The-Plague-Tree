@@ -1,3 +1,5 @@
+@import url("https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap");
+
 /* Global things */
 body {
 	color: var(--color);
@@ -5,7 +7,949 @@ body {
 	--background: #0f0f0f;
 	--color: #dfdfdf;
 	--points: #ffffff;
-	background: var(--background)
+	background: var(--background);
+}
+
+/* Override the universal font rule and the separate control and heading fonts. */
+body[data-theme="plague"],
+body[data-theme="plague"] * {
+	font-family: "Share Tech Mono", Consolas, "Liberation Mono", monospace;
+}
+
+body[data-theme="plague"] {
+	background-image:
+		linear-gradient(rgba(255, 60, 60, 0.04) 1px, transparent 1px),
+		linear-gradient(90deg, rgba(255, 60, 60, 0.04) 1px, transparent 1px),
+		radial-gradient(circle at 50% 35%, #1e080c 0%, #080203 100%);
+	background-size: 32px 32px, 32px 32px, cover;
+}
+
+body[data-theme="plague"]::after {
+	content: "";
+	position: fixed;
+	inset: 0;
+	z-index: 9999;
+	pointer-events: none;
+	background: radial-gradient(ellipse at center, transparent 56%, rgba(134, 8, 22, 0.18) 100%);
+}
+
+/* Size the tree viewport from the live header, even when its readouts wrap.
+   The right pane and branch canvas retain their absolute positioning. */
+#app:has(> #treeOverlay + #treeTab) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	height: calc(100% - var(--ticker-height, 0px));
+	min-height: 0;
+}
+
+#treeOverlay:has(+ #treeTab),
+#treeOverlay + #treeTab {
+	position: relative;
+	grid-column: 1;
+	height: auto;
+	min-height: 0;
+	margin: 0;
+}
+
+#treeOverlay {
+	grid-row: 1;
+	overflow: visible;
+	z-index: 30000;
+	background-color: var(--background);
+}
+
+#treeOverlay > div.overlayThing:has(> #points) {
+	box-sizing: border-box;
+	width: auto !important;
+	margin: 6px 96px 6px 56px;
+	padding-inline: 8px;
+	max-height: 45vh;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] #treeOverlay {
+	background-color: #120608;
+}
+
+body[data-theme="plague"] #treeOverlay > div.overlayThing:has(> #points) {
+	background-color: #230a10;
+	box-shadow: inset 0 0 0 1px rgba(184, 50, 50, 0.48);
+	border-radius: 6px;
+}
+
+#treeOverlay:has(> .other-back) > div.overlayThing:has(> #points) {
+	margin-left: 124px;
+}
+
+#treeOverlay > .sideLayers {
+	right: 6px;
+	top: 40px;
+}
+
+#treeOverlay + #treeTab {
+	grid-row: 2;
+	box-sizing: border-box;
+	padding-top: 84px;
+	scroll-padding-top: 84px;
+}
+
+#treeTab > :is(br, #fakeHead) {
+	display: none;
+}
+
+/* Space the 100px nodes for adjacent pinned values, including hover scaling. */
+#treeTab .treeNode:not(.hidden) {
+	margin-inline: 48px;
+}
+
+#treeTab .treeNode > .tooltip {
+	box-sizing: border-box;
+	width: 174px;
+	padding: 6px;
+	font-size: 14px;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+#treeTab .treeNode.hidden {
+	height: 76px !important;
+}
+
+/* Navigation controls */
+body[data-theme="plague"] :is(button.back, button.other-back, #optionWheel) {
+	box-sizing: border-box;
+	width: 42px;
+	height: 42px;
+	top: 4px;
+	padding: 0;
+	border: 1px solid #ad394a;
+	border-radius: 8px;
+	background: linear-gradient(180deg, #48131e, #1b080d);
+	box-shadow: inset 0 2px #b83242;
+	color: #ff8a96;
+	font-size: 30px;
+	line-height: 1;
+	transform: none;
+	transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body[data-theme="plague"] :is(button.back, #optionWheel) {
+	left: 4px;
+}
+
+body[data-theme="plague"] #optionWheel {
+	padding: 6px;
+}
+
+body[data-theme="plague"] :is(button.back, button.other-back, #optionWheel):hover {
+	border-color: #ff7585;
+	box-shadow: inset 0 2px #ff5264, 0 0 8px #ff304559;
+	color: #fff0f1;
+	text-shadow: none;
+	transform: none;
+}
+
+body[data-theme="plague"] :is(button.back, button.other-back, #optionWheel):focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 2px;
+}
+
+/* Tint the gear independently of its frame, keeping the original image clickable. */
+@supports (mask-image: url("../options_wheel.png")) and selector(:has(> img)) {
+	body[data-theme="plague"] #treeOverlay > #optionWheel {
+		/* Leave only the frame beneath the rotating mask. */
+		padding: 20px;
+	}
+
+	body[data-theme="plague"] #treeOverlay:has(> #optionWheel)::after {
+		content: "";
+		position: absolute;
+		top: 11px;
+		left: 11px;
+		width: 28px;
+		height: 28px;
+		z-index: 10001;
+		pointer-events: none;
+		background: #ff8a96;
+		mask: url("../options_wheel.png") center / contain no-repeat;
+		transition: transform 180ms ease-out;
+	}
+
+	body[data-theme="plague"] #treeOverlay:has(> #optionWheel:hover)::after {
+		background: #fff0f1;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	body[data-theme="plague"] #treeOverlay:has(> #optionWheel:hover)::after {
+		transform: rotate(45deg);
+	}
+
+	body[data-theme="plague"] :is(button.back, button.other-back):hover {
+		transform: translateX(-2px);
+	}
+}
+
+/* Plague links and sidebar icons */
+body[data-theme="plague"] :is(a, .link, #info, #discord, #newsToggle) {
+	color: #ff5c6c;
+	-webkit-text-stroke-color: currentColor;
+}
+
+body[data-theme="plague"] :is(a, .link, #info, #discord, #newsToggle):hover {
+	color: #ff8a96;
+	text-shadow: 0 0 6px rgba(230, 34, 34, 0.45);
+}
+
+/* Keep the original PNG as the click target and tint its silhouette. */
+@supports (mask-image: url("../discord.png")) or (-webkit-mask-image: url("../discord.png")) {
+	body[data-theme="plague"] #discord::before {
+		content: "";
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background-color: currentColor;
+		-webkit-mask: url("../discord.png") center / contain no-repeat;
+		mask: url("../discord.png") center / contain no-repeat;
+	}
+
+	body[data-theme="plague"] #discord > img {
+		opacity: 0;
+	}
+}
+
+/* Main tabs and subtabs share the inline layer color. Keep it as a left stripe. */
+body[data-theme="plague"] .tabButton {
+	box-sizing: border-box;
+	min-height: 38px;
+	max-width: calc(100% - 10px);
+	padding: 7px 16px;
+	border-width: 1px 1px 1px 4px;
+	border-block-color: #903541 !important;
+	border-right-color: #903541 !important;
+	border-radius: 7px;
+	background: linear-gradient(180deg, #42141d, #1b080d);
+	color: #ffe6e8;
+	font-size: 17px;
+	letter-spacing: 0.025em;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] .tabButton:not(.notify):not(.resetNotify) {
+	box-shadow: inset 0 2px #b83242;
+}
+
+body[data-theme="plague"] .tabButton:hover {
+	background: linear-gradient(180deg, #681d2b, #310b14);
+	border-block-color: #ff7585 !important;
+	border-right-color: #ff7585 !important;
+	color: #fff;
+	text-shadow: 0 0 6px #ff526480;
+}
+
+body[data-theme="plague"] .tabButton:focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 2px;
+}
+
+/* Tooltips and notifications */
+body[data-theme="plague"] :is(.tooltip, .popup) {
+	color: #ffe6e8;
+	border: 1px solid #b83242;
+	border-radius: 8px;
+	box-shadow: 0 4px 10px #09010380;
+	text-shadow: none;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] .tooltip {
+	background: linear-gradient(180deg, #3b1019, #19060b);
+	border-bottom-color: #ff7585;
+	margin-bottom: 8px;
+	transition: opacity 120ms ease-out;
+}
+
+body[data-theme="plague"] .tooltip::after {
+	border-top-color: #ff7585;
+}
+
+body[data-theme="plague"] .tooltipBox:focus-visible > .tooltip {
+	opacity: 1;
+}
+
+body[data-theme="plague"] .popup-container {
+	max-width: calc(100vw - 42px);
+}
+
+body[data-theme="plague"] .popup {
+	--popup-accent: #ff8a96;
+	box-sizing: border-box;
+	width: 100%;
+	padding: 13px 16px 13px 20px;
+	background-color: #e34c5f;
+	background-image: linear-gradient(180deg, #42121b, #1b070c);
+	background-size: calc(100% - 5px) 100%;
+	background-position: right;
+	background-repeat: no-repeat;
+	text-align: left;
+	cursor: pointer;
+}
+
+body[data-theme="plague"] .challenge-popup {
+	--popup-accent: #ffbd73;
+}
+
+body[data-theme="plague"] .popup > h3 {
+	color: var(--popup-accent);
+	font-size: 13px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+body[data-theme="plague"] .popup > h2 {
+	font-size: 16px;
+}
+
+body[data-theme="plague"] .popup:hover {
+	border-color: var(--popup-accent);
+}
+
+/* Clickables and automation toggles. The exposed bottom strip retains the
+   inline layer or autobuyer state color without changing control dimensions. */
+body[data-theme="plague"] button:is(.upg[id^="clickable-"], .smallUpg) {
+	box-sizing: border-box;
+	border: 1px solid #dc4559;
+	border-radius: 8px;
+	background-image: linear-gradient(180deg, #4b1420, #21090e);
+	background-position: top;
+	background-size: 100% calc(100% - 4px);
+	background-repeat: no-repeat;
+	box-shadow: inset 0 2px #ff73864d;
+	color: #fff0f1;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] button.smallUpg {
+	width: auto;
+	min-width: 54px;
+	padding: 0 9px 4px;
+	font-size: 13px;
+	letter-spacing: 0.05em;
+	transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body[data-theme="plague"] button.upg[id^="clickable-"] {
+	padding: 2px 4px 6px;
+}
+
+body[data-theme="plague"] button.upg[id^="clickable-"].locked {
+	background-image: linear-gradient(180deg, #2c151b, #170c10);
+	background-size: 100% 100%;
+	border-color: #75404a;
+	color: #e1bcc3;
+	box-shadow: none;
+}
+
+body[data-theme="plague"] button:is(.upg[id^="clickable-"], .smallUpg).can:hover {
+	border-color: #ff9ba6;
+	box-shadow: inset 0 2px #ff758580, 0 0 9px #ff304559;
+}
+
+body[data-theme="plague"] button.smallUpg:focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 3px;
+}
+
+body[data-theme="plague"] button.smallUpg.can:hover {
+	transform: none;
+}
+
+/* Respec controls */
+body[data-theme="plague"] .respecCheckbox {
+	vertical-align: middle;
+	margin-right: 6px;
+}
+
+body[data-theme="plague"] .respecCheckbox > input[type="checkbox"] {
+	display: block;
+	width: 20px;
+	height: 20px;
+	accent-color: #c52540;
+	color-scheme: dark;
+	cursor: pointer;
+}
+
+body[data-theme="plague"] .respecCheckbox:focus-within > .tooltip {
+	opacity: 1;
+}
+
+body[data-theme="plague"] .respecCheckbox + button.longUpg {
+	vertical-align: middle;
+	width: auto;
+	min-width: 140px;
+	height: auto;
+	min-height: 42px;
+	padding: 10px 16px;
+	border: 1px solid #ff6578;
+	border-radius: 7px;
+	background:
+		repeating-linear-gradient(135deg, #ff6578 0 4px, #781428 4px 8px) top / 100% 4px no-repeat,
+		linear-gradient(180deg, #601526, #2a0910);
+	color: #ffe6e8;
+	font-size: 14px;
+	letter-spacing: 0.025em;
+	transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body[data-theme="plague"] .respecCheckbox + button.longUpg.locked {
+	background: #281318;
+	border-color: #71313c;
+	color: #dab6be;
+}
+
+body[data-theme="plague"] .respecCheckbox + button.can:hover {
+	transform: none;
+	border-color: #ffabb4;
+	box-shadow: 0 0 9px #ff304559;
+}
+
+body[data-theme="plague"] :is(.respecCheckbox > input, .respecCheckbox + button):focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 3px;
+}
+
+/* The Info component has no class. Its direct Changelog link identifies it. */
+body[data-theme="plague"] div:has(> div.link[onclick*="changelog-tab"]) {
+	box-sizing: border-box;
+	max-width: 62ch;
+	margin: 12px auto 24px;
+	padding: 22px clamp(14px, 3vw, 30px);
+	border: 1px solid #732630;
+	border-top: 3px solid #e34c5f;
+	border-radius: 10px;
+	background: linear-gradient(180deg, #380e18, #17070b 190px);
+	color: #efd6da;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+
+	& > h2 {
+		color: #fff0f1;
+		font-size: clamp(22px, 3vw, 30px);
+		letter-spacing: 0.04em;
+	}
+
+	& > h3 {
+		color: #ff9ba6;
+		font-size: 16px;
+	}
+
+	/* Leave the inline framework version link in the credits. */
+	& .link:where(div, div.link ~ a, div.link ~ span > a) {
+		display: block;
+		margin: 6px auto;
+		padding: 8px 12px;
+		border: 1px solid #903541;
+		border-radius: 7px;
+		background: linear-gradient(180deg, #42141d, #240910);
+		color: #ffabb4;
+		font-size: 16px;
+		-webkit-text-stroke-width: 0;
+	}
+
+	& .link:hover {
+		transform: none;
+		border-color: #ff7585;
+		color: #fff0f1;
+	}
+
+	& a.link:focus-visible {
+		outline: 2px solid #ffabb4;
+		outline-offset: 2px;
+	}
+
+	& .link:where(div, div.link ~ a, div.link ~ span > a) + br,
+	& > h3:last-of-type + br,
+	& > h3:last-of-type ~ span > br {
+		display: none;
+	}
+
+	& > h3:last-of-type {
+		display: block;
+		padding: 8px 0;
+		border-top: 1px solid #732630;
+		text-align: left;
+		text-transform: uppercase;
+		letter-spacing: 0.12em;
+	}
+
+	& > h3:last-of-type ~ span {
+		display: block;
+		margin: 4px 0;
+		padding: 7px 12px;
+		border-left: 3px solid #b83242;
+		border-radius: 4px;
+		background: #2c0e16;
+		text-align: left;
+		line-height: 1.8;
+	}
+
+	& > h3:last-of-type ~ span::first-letter {
+		padding: 2px 6px;
+		border: 1px solid #bc4657;
+		border-radius: 4px;
+		background: #571522;
+		color: #fff0f1;
+	}
+}
+
+/* The changelog is one raw HTML block beginning with a title and release heading. */
+body[data-theme="plague"] .upgCol > div:only-child > span.instant:has(> h1:first-child + br + h3) {
+	display: block;
+	box-sizing: border-box;
+	max-width: 76ch;
+	margin: 12px auto 24px;
+	padding: 20px clamp(14px, 3vw, 30px) 28px;
+	background: linear-gradient(180deg, #380e18, #17070b 180px);
+	border: 1px solid #732630;
+	border-top: 3px solid #e34c5f;
+	border-radius: 9px;
+	text-align: left;
+	color: #efd6da;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+
+body[data-theme="plague"] .upgCol > div:only-child > span.instant:has(> h1:first-child + br + h3) > :is(h1, h3) {
+	display: block;
+	text-align: left;
+	color: #fff0f1;
+	line-height: 1.25;
+}
+
+body[data-theme="plague"] .upgCol > div:only-child > span.instant:has(> h1:first-child + br + h3) > h3 {
+	margin: 20px 0 8px;
+	padding: 6px 10px;
+	border-left: 3px solid #ff5c6c;
+	background: linear-gradient(90deg, #571522, transparent);
+	color: #ffabb4;
+}
+
+body[data-theme="plague"] .upgCol > div:only-child > span.instant:has(> h1:first-child + br + h3) > :is(h1, h3) + br {
+	display: none;
+}
+
+/* Challenge cards */
+body[data-theme="plague"] .challenge {
+	--challenge-accent: #85404b;
+	box-sizing: border-box;
+	width: 300px;
+	max-width: 100%;
+	min-height: 300px;
+	height: auto;
+	margin: 4px;
+	padding: 0 14px 18px;
+	border: 1px solid var(--challenge-accent);
+	border-radius: 9px;
+	background: linear-gradient(180deg, #351019, #17070b 65%);
+	box-shadow: inset 0 3px var(--challenge-accent);
+	color: #f4d7dc;
+	cursor: default;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] .challenge.partial {
+	--challenge-accent: #de4459;
+}
+
+body[data-theme="plague"] .challenge.done {
+	--challenge-accent: #ff7585;
+	background: linear-gradient(180deg, #571522, #280910 75%);
+}
+
+body[data-theme="plague"] .challenge.done > h3::before {
+	content: "✓ ";
+	color: #ff9ba6;
+}
+
+body[data-theme="plague"] .challenge.canComplete {
+	--challenge-accent: #ffbd73;
+}
+
+body[data-theme="plague"] .challenge.resetNotify {
+	box-shadow: inset 0 3px var(--challenge-accent), 0 0 10px #ff526480;
+}
+
+body[data-theme="plague"] .challenge > h3 {
+	color: #fff0f1;
+	font-size: 18px;
+	letter-spacing: 0.04em;
+}
+
+body[data-theme="plague"] .challenge > button.longUpg {
+	height: 38px;
+	border: 1px solid var(--challenge-accent);
+	border-radius: 7px;
+	background-image: linear-gradient(180deg, #711d2c, #380c15);
+	color: #fff0f1;
+	font-size: 14px;
+	letter-spacing: 0.04em;
+}
+
+body[data-theme="plague"] .challenge > button.longUpg:hover {
+	transform: none;
+	border-color: #ffabb4;
+	box-shadow: 0 0 9px #ff304559;
+}
+
+body[data-theme="plague"] .challenge > button.longUpg:focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 3px;
+}
+
+/* Milestones and achievements share a completion mark, independent of color. */
+body[data-theme="plague"] :is(.milestone, .milestoneDone, .achievement) {
+	border: 1px solid #71313c;
+	border-radius: 8px;
+	background-color: #190b0e;
+	background-image: linear-gradient(180deg, #30151b, #190b0e);
+	color: #e5c6cb;
+	font-variant-numeric: tabular-nums;
+}
+
+body[data-theme="plague"] :is(.milestone, .milestoneDone) {
+	padding: 10px 26px;
+	border-left: 4px solid #84404a;
+	line-height: 1.35;
+}
+
+body[data-theme="plague"] :is(.milestone, .milestoneDone) > h3 {
+	color: #ffe6e8;
+}
+
+body[data-theme="plague"] .achievement {
+	box-sizing: border-box;
+	width: 94px;
+	min-height: 94px;
+	height: auto;
+	margin: 2px;
+	padding: 19px 5px 9px;
+	display: grid;
+	place-items: center;
+	overflow-wrap: anywhere;
+	line-height: 1.25;
+	text-shadow: 0 1px 2px #110306;
+}
+
+body[data-theme="plague"] .achievement > span:not(.tooltip) > br {
+	display: none;
+}
+
+body[data-theme="plague"] :is(.milestoneDone, .achievement.bought) {
+	background-image: linear-gradient(180deg, #571522, #280910);
+	border-color: #ff5c6c;
+	box-shadow: inset 0 2px #ff758540;
+	color: #fff0f1;
+}
+
+body[data-theme="plague"] :is(.milestoneDone, .achievement.bought)::before {
+	content: "";
+	position: absolute;
+	width: 5px;
+	height: 10px;
+	border: solid #ff9ba6;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+	pointer-events: none;
+}
+
+body[data-theme="plague"] .milestoneDone::before {
+	left: 10px;
+	top: calc(50% - 7px);
+}
+
+body[data-theme="plague"] .achievement.bought::before {
+	top: 5px;
+	left: calc(50% - 3px);
+}
+
+body[data-theme="plague"] .achievement:hover {
+	border-color: #ffabb4;
+	box-shadow: 0 0 9px #ff304559;
+}
+
+/* Prestige controls: leave the layer's inline color visible along the bottom. */
+body[data-theme="plague"] button.reset {
+	box-sizing: border-box;
+	max-width: 100%;
+	height: auto;
+	min-height: 120px;
+	padding: 12px 10px 16px;
+	border: 2px solid #75404a;
+	border-radius: 8px;
+	line-height: 1.3;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] button.reset.locked {
+	background: linear-gradient(180deg, #2c151b, #170c10);
+	color: #e1bcc3;
+}
+
+body[data-theme="plague"] button.reset.can {
+	background-image:
+		repeating-linear-gradient(135deg, transparent 0 6px, #17040999 6px 10px),
+		linear-gradient(180deg, #551421, #240910);
+	background-size: 100% 6px, 100% calc(100% - 6px);
+	background-position: bottom, top;
+	background-repeat: no-repeat;
+	border-color: #e34c5f;
+	color: #fff0f1;
+	box-shadow: inset 0 2px #ff75854d, 0 0 9px #e6223838;
+}
+
+/* Keep the infecter animation in the accent strip, clear of the gain text. */
+body[data-theme="plague"] button.reset.in.can::before {
+	inset: auto 20% 0;
+	height: 6px;
+}
+
+body[data-theme="plague"] .reset.can:hover {
+	border-color: #ff8997;
+	box-shadow: inset 0 2px #ff758580, 0 0 12px #ff304566;
+	transform: none;
+}
+
+body[data-theme="plague"] button.reset:focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 3px;
+}
+
+/* Keep the options grid aligned with the two settings panels. */
+body[data-theme="plague"] table:has(> tr > td > button.opt, > tbody > tr > td > button.opt) {
+	width: min(392px, 98%);
+	table-layout: fixed;
+	border-spacing: 6px;
+}
+
+body[data-theme="plague"] :is(button.opt, select[onchange^="setNotation"]) {
+	box-sizing: border-box;
+	border: 1px solid #903541;
+	border-radius: 8px;
+	background: linear-gradient(180deg, #3b111a, #1b080d);
+	box-shadow: inset 0 2px #b83242;
+	color: #ffe6e8;
+	cursor: pointer;
+	transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+body[data-theme="plague"] button.opt {
+	width: 100%;
+	min-height: 100px;
+	height: auto;
+	padding: 8px 5px;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] button.opt[onclick^="hardReset"] {
+	border-color: #ff5264;
+	background: repeating-linear-gradient(135deg, #ff5264 0 5px, #670e1f 5px 10px) top / 100% 5px no-repeat,
+		linear-gradient(180deg, #611222, #32080f);
+	color: #ffbbc3;
+	letter-spacing: 0.05em;
+}
+
+body[data-theme="plague"] :is(button.opt, select[onchange^="setNotation"]):hover {
+	border-color: #ff7585;
+	box-shadow: inset 0 2px #ff5264, 0 0 8px #e622383d;
+	color: #fff;
+}
+
+body[data-theme="plague"] :is(button.opt, select[onchange^="setNotation"]):focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	body[data-theme="plague"] button.opt:hover { transform: translateY(-2px); }
+	body[data-theme="plague"] button.opt:active { transform: scale(0.975); }
+}
+
+body[data-theme="plague"] select[onchange^="setNotation"] {
+	color-scheme: dark;
+	max-width: 100%;
+	min-height: 36px;
+	background-color: #260c12;
+}
+
+body[data-theme="plague"] select[onchange^="setNotation"] option {
+	background-color: #260c12;
+	color: #ffe6e8;
+}
+
+/* Custom suffix editor */
+.custom-notation {
+	--editor-accent: #41f5f5;
+	box-sizing: border-box;
+	width: min(480px, 94%);
+	min-width: 0;
+	margin: 18px auto 32px;
+	padding: 14px;
+	border: 1px solid var(--editor-accent);
+	border-radius: 8px;
+	background: var(--background);
+	color: var(--color);
+	font-size: 14px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] .custom-notation {
+	--editor-accent: #ff8a96;
+	background: linear-gradient(#310e16, #16070b);
+	border-color: #903541;
+}
+
+.custom-notation :is(legend, summary, th) {
+	color: var(--editor-accent);
+	padding: 4px 8px;
+}
+
+.custom-notation .custom-tiers {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+	gap: 12px;
+}
+
+.custom-notation .custom-tiers > div {
+	margin: 0;
+	min-width: 0;
+}
+
+.custom-notation :is(label, input, textarea) {
+	display: block;
+	text-align: left;
+	margin-top: 6px;
+}
+
+.custom-notation :is(input, textarea, button) {
+	box-sizing: border-box;
+	padding: 7px 10px;
+	background: #0005;
+	color: inherit;
+	font: inherit;
+	border: 1px solid #ffffff55;
+	border-radius: 5px;
+}
+
+.custom-notation :is(input, textarea) {
+	width: 100%;
+	resize: vertical;
+}
+
+.custom-notation :is(button, summary) {
+	cursor: pointer;
+	margin: 6px 2px;
+}
+
+.custom-notation > button:first-of-type {
+	background: var(--editor-accent);
+	color: #140609;
+}
+
+.custom-notation button:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+.custom-notation :focus-visible {
+	outline: 2px solid var(--editor-accent);
+	outline-offset: 2px;
+}
+
+.custom-notation table {
+	width: 100%;
+	table-layout: fixed;
+	margin: 10px 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.custom-notation th {
+	width: 32%;
+	text-align: left;
+}
+
+.custom-notation td {
+	text-align: right;
+	white-space: pre-wrap;
+}
+
+/* Update rate and notation */
+body[data-theme="plague"] div:has(> input[type="range"][oninput^="setUpdateRate"], > select[onchange^="setNotation"]) {
+	box-sizing: border-box;
+	width: min(380px, 94%);
+	padding: 13px 14px 12px;
+	border: 1px solid #732630;
+	border-radius: 8px;
+	background: linear-gradient(180deg, #300d14, #16070b);
+	box-shadow: inset 0 2px #b83242;
+	color: #ffe6e8;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0.04em;
+}
+
+body[data-theme="plague"] input[type="range"][oninput^="setUpdateRate"] {
+	-webkit-appearance: none;
+	appearance: none;
+	max-width: 100%;
+	height: 26px;
+	cursor: pointer;
+	accent-color: #ff5c6c;
+	background:
+		linear-gradient(90deg, #fbb1b9 1px, transparent 1px) center bottom / calc(20% - 3.2px) 4px repeat-x,
+		linear-gradient(90deg, #85202f, #ff485b) center / 100% 5px no-repeat;
+}
+
+body[data-theme="plague"] input[oninput^="setUpdateRate"]::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	width: 16px;
+	height: 16px;
+	border: 2px solid #ffe5e8;
+	border-radius: 50%;
+	background: #e62238;
+	box-shadow: 0 0 0 2px #650c1c, 0 0 8px #ff304580;
+}
+
+body[data-theme="plague"] input[oninput^="setUpdateRate"]::-moz-range-thumb {
+	box-sizing: border-box;
+	width: 16px;
+	height: 16px;
+	border: 2px solid #ffe5e8;
+	border-radius: 50%;
+	background: #e62238;
+	box-shadow: 0 0 0 2px #650c1c, 0 0 8px #ff304580;
+}
+
+body[data-theme="plague"] input[oninput^="setUpdateRate"]:focus-visible {
+	outline: 2px solid #ffabb4;
+	outline-offset: 3px;
+}
+
+body[data-theme="plague"] input[oninput^="setUpdateRate"] ~ span {
+	color: #efb8be;
+	letter-spacing: normal;
 }
 
 /* General text */
@@ -40,28 +984,196 @@ h1, h2, h3, b, input {
 	text-shadow: 0 0 10px var(--points);
 }
 
-/* infecters: tree node, prestige button, affordable upgrades/clickables and buyables share one moving gradient */
+/* Keep the layer fill, notification glow and both animated node layers intact. */
+body[data-theme="plague"] button.treeNode {
+	--node-accent: #ff8190;
+	--node-rim: 5px;
+	position: relative;
+	border-color: #260912;
+	outline: 1px solid #b94455;
+	outline-offset: 2px;
+}
+
+body[data-theme="plague"] button.treeNode.smallNode {
+	--node-rim: 3px;
+}
+
+/* Draw the targeting marks on the label so the infecter fill rotates underneath. */
+body[data-theme="plague"] .treeNode > .nodeLabel::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	pointer-events: none;
+	background:
+		linear-gradient(var(--node-accent) 0 0) center top / 14% var(--node-rim),
+		linear-gradient(var(--node-accent) 0 0) center bottom / 14% var(--node-rim),
+		linear-gradient(var(--node-accent) 0 0) left center / var(--node-rim) 14%,
+		linear-gradient(var(--node-accent) 0 0) right center / var(--node-rim) 14%;
+	background-repeat: no-repeat;
+	border: var(--node-rim) solid transparent;
+	background-origin: border-box;
+	box-sizing: border-box;
+	box-shadow: inset 0 0 0 1px #ffffff52, 0 0 0 2px #260912;
+}
+
+body[data-theme="plague"] .treeNode.locked {
+	--node-accent: #9b6069;
+	outline-color: #70303c;
+	outline-style: dashed;
+}
+
+body[data-theme="plague"] .treeNode.can:is(:hover, .notify, .resetNotify) {
+	--node-accent: #ffe1e5;
+	outline-color: #ff6275;
+}
+
+body[data-theme="plague"] button.treeNode:focus-visible {
+	outline: 2px solid #fff;
+	outline-offset: 4px;
+}
+
+/* The base also serves as the reduced-motion version. */
 .treeNode.in.can,
 .in.reset.can,
 .upg.in.can,
 .buyable.in.can {
 	background-image: radial-gradient(#34c29a, #00f0ac, #34c29a, #00f0ac);
 	background-size: 50% 100%;
-	animation: in 10s linear infinite;
 }
 
-@keyframes in {
-	0% { background-position: 0% 0%; }
-	100% { background-position: 400% 0%; }
+#points, .overlayThing, h2, h3, .instant, .upg, .buyable {
+	font-variant-numeric: tabular-nums;
 }
 
-/* Elements the page marks data-vis="0" (scrolled out of view, see the IntersectionObserver in js/technical/systemComponents.js)
-   keep their current gradient position instead of repainting it every frame. Un-marked / visible ones animate exactly as before. */
-.treeNode.in.can[data-vis="0"],
-.in.reset.can[data-vis="0"],
-.upg.in.can[data-vis="0"],
-.buyable.in.can[data-vis="0"] {
-	animation-play-state: paused;
+.bar, .mil, .ach, .challenge, .tabButton,
+.upg, .buyable,
+:is(.upg, .buyable) > :is(div, p, span, h2, h3):not(.tooltip) {
+	contain: layout style;
 }
 
-#points, .overlayThing { font-variant-numeric: tabular-nums; }
+.treeNode.can::after {
+	will-change: transform;
+	backface-visibility: hidden;
+}
+
+/* Keep affordable cards in their layer colors. Clickables also use .upg. */
+body[data-theme="plague"] button:is(.upg[id^="upgrade-"], .buyable) {
+	--card-sheen: linear-gradient(180deg, #ffffff38, transparent 42%, #28030c24);
+	border: 2px solid #79323e;
+	border-radius: 8px;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+body[data-theme="plague"] button:is(.upg[id^="upgrade-"], .buyable).can {
+	background-image: var(--card-sheen);
+	border-color: #52111f;
+	box-shadow: inset 0 0 0 1px #ffffff47, 0 0 0 1px #e34c5f;
+}
+
+body[data-theme="plague"] button:is(.upg.in, .buyable[id^="buyable-in-"]).can {
+	background-image: var(--card-sheen), radial-gradient(#34c29a, #00f0ac, #34c29a, #00f0ac);
+	background-size: 100% 100%, 50% 100%;
+}
+
+body[data-theme="plague"] button:is(.upg[id^="upgrade-"], .buyable).can:hover {
+	border-color: #ff9ba6;
+	box-shadow: inset 0 0 0 1px #41091680, 0 0 10px #ff304575;
+}
+
+body[data-theme="plague"] button:is(.upg[id^="upgrade-"], .buyable).locked:not(.bought) {
+	background-image: linear-gradient(180deg, #30151b, #190b0e);
+	color: #e5c6cb;
+}
+
+/* A maxed buyable can carry both locked and bought. */
+body[data-theme="plague"] button:is(.upg[id^="upgrade-"], .buyable).bought {
+	background-image: linear-gradient(180deg, #571522, #280910);
+	border-color: #e34c5f;
+	box-shadow: inset 0 3px #ff899766;
+	color: #fff0f1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Move a soft-edged gradient behind the label without clipping tooltips or sonar. */
+	.in.can:is(.treeNode, .reset, .upg, .buyable),
+	body[data-theme="plague"] .buyable.can[id^="buyable-in-"] {
+		position: relative;
+		isolation: isolate;
+	}
+
+	.in.can:is(.treeNode, .reset, .upg, .buyable)::before,
+	body[data-theme="plague"] .buyable.can[id^="buyable-in-"]::before {
+		content: "";
+		position: absolute;
+		inset: 10% 20%;
+		z-index: -1;
+		pointer-events: none;
+		background: radial-gradient(ellipse closest-side, #a1ffdc, #52ffc5 35%, rgba(0, 135, 103, 0.65) 68%, transparent);
+		animation: infecter-drift 2s ease-in-out infinite alternate;
+	}
+
+	/* Rotate the entire circular fill independently of the IN label and sonar. */
+	.treeNode.in.can::before {
+		inset: 0;
+		border-radius: 50%;
+		background:
+			radial-gradient(circle at 28% 25%, #adffe2, transparent 29%),
+			radial-gradient(circle at 76% 70%, #5cffce, transparent 32%),
+			conic-gradient(#00efac, #15ac8b, #00efac, #21ba92, #00efac);
+		animation: infecter-orbit 3s linear infinite;
+	}
+
+	.in.can[data-vis="0"]::before,
+	body[data-theme="plague"] .buyable.can[id^="buyable-in-"][data-vis="0"]::before {
+		animation-play-state: paused;
+	}
+
+	body[data-theme="plague"] :is(.upg.can, .buyable.can, .treeNode.can, .reset.can, .tabButton) {
+		transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+	}
+
+	body[data-theme="plague"] button.smallUpg.can:hover,
+	body[data-theme="plague"] :is(.upg.can, .buyable.can, .treeNode.can, .reset.can, .tabButton):hover {
+		transform: translateY(-2px) scale(1.015);
+	}
+
+	body[data-theme="plague"] button.smallUpg.can:active,
+	body[data-theme="plague"] :is(.upg.can, .buyable.can, .treeNode.can, .reset.can, .tabButton):active {
+		transform: scale(0.975);
+	}
+
+	body[data-theme="plague"] .treeNode.can {
+		position: relative;
+	}
+
+	body[data-theme="plague"] .treeNode.can:is(.notify, .resetNotify)::after {
+		content: "";
+		position: absolute;
+		inset: -5px;
+		border: 2px solid #ff5656;
+		border-radius: inherit;
+		pointer-events: none;
+		animation: plague-sonar 1.6s ease-out infinite;
+	}
+
+	body[data-theme="plague"] .treeNode.can[data-vis="0"]::after {
+		animation-play-state: paused;
+	}
+}
+
+@keyframes infecter-orbit {
+	from { transform: rotate(0turn); }
+	to { transform: rotate(1turn); }
+}
+
+@keyframes infecter-drift {
+	from { transform: translateX(-30%); }
+	to { transform: translateX(30%); }
+}
+
+@keyframes plague-sonar {
+	from { transform: scale(1); opacity: 0.8; }
+	to { transform: scale(1.24); opacity: 0; }
+}

@@ -11,6 +11,8 @@
 	const DISCORD_TOP = "148px"     // Discord icon is pushed down to make room
 	const TOGGLE_LEFT = "9px"
 	const TOGGLE_SIZE = "30px"
+	// Set on <html> so the scrollable panes can stop above the ticker.
+	const LAYER_OFFSET_VAR = "--ticker-height"
 
 	// ---------------- News data ----------------
 	// n(textFunction, showFunction). Both are only evaluated for the message that gets picked,
@@ -164,6 +166,8 @@
 	// ---------------- Styles ----------------
 	const css = `
 	.news-ticker {
+		will-change: transform;
+		backface-visibility: hidden;
 		position: fixed;
 		left: 0;
 		right: 0;
@@ -174,8 +178,38 @@
 		overflow: hidden;
 		background: rgba(0, 0, 0, 0.78);
 		border-top: 2px solid var(--points, #ffffff);
-		z-index: 10001;
+		z-index: 30001;
 		cursor: pointer;
+		text-align: left;
+	}
+	.news-ticker-badge { display: none; }
+	.news-ticker-track { display: contents; }
+	body[data-theme="plague"] .news-ticker {
+		background: linear-gradient(180deg, #320707 0%, #110303 100%);
+		border-top: 2px solid #e62222;
+		box-shadow: 0 -3px 9px rgba(230, 34, 34, 0.32);
+	}
+	body[data-theme="plague"] .news-ticker-badge {
+		display: block;
+		flex: none;
+		z-index: 1;
+		margin: 0;
+		padding: 0 12px;
+		background: #b80000;
+		border-right: 1px solid #ff6565;
+		color: #fff;
+		font-size: 14px;
+		line-height: 30px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+	body[data-theme="plague"] .news-ticker-track {
+		display: block;
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
 		text-align: left;
 	}
 	.news-ticker-text {
@@ -213,7 +247,10 @@
 	Vue.component("news-ticker", {
 		template: `
 			<div class="news-ticker instant" v-show="enabled" v-on:click="skip" v-on:mouseenter="hover(true)" v-on:mouseleave="hover(false)">
-				<div class="news-ticker-text instant" ref="text"></div>
+				<span class="news-ticker-badge">☣ NEWS</span>
+				<div class="news-ticker-track">
+					<div class="news-ticker-text instant" ref="text"></div>
+				</div>
 			</div>
 		`,
 		computed: {
@@ -221,8 +258,11 @@
 		},
 		watch: {
 			enabled(on) {
-				if (on) this.$nextTick(() => this.start())
-				else this.stop()
+				if (on) this.$nextTick(() => { this.syncLayoutOffset(); this.start() })
+				else {
+					this.stop()
+					this.syncLayoutOffset()
+				}
 			}
 		},
 		created() {
@@ -233,12 +273,20 @@
 			this._hover = false
 		},
 		mounted() {
+			this.syncLayoutOffset()
 			if (this.enabled) this.start()
 		},
 		beforeDestroy() {
 			this.stop()
+			document.documentElement.style.setProperty(LAYER_OFFSET_VAR, '0px')
 		},
 		methods: {
+			syncLayoutOffset() {
+				// Measure the visible ticker (30px + 2px border). v-show's display
+				// change must settle first, so toggles call this from $nextTick.
+				const el = this.enabled ? this.$el : null
+				document.documentElement.style.setProperty(LAYER_OFFSET_VAR, (el ? el.offsetHeight : 0) + 'px')
+			},
 			start() {
 				if (this.running) return
 				this.running = true
@@ -261,7 +309,7 @@
 				this.last = news.index
 				el.innerHTML = news.text
 
-				const parentWidth = el.parentElement.clientWidth
+				const parentWidth = el.parentElement.clientWidth || this.$el.clientWidth
 				const textWidth = el.offsetWidth
 				const distance = parentWidth + textWidth + 20
 

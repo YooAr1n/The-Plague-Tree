@@ -134,6 +134,80 @@ function refreshCasesLogs() {
 function casesLog1() { refreshCasesLogs(); return _log1 }
 function casesLog10() { refreshCasesLogs(); return _log10 }
 
+// Read the current input on every call, including after changes within a tick.
+function makeDecimalMemo(read, calculate) {
+    const is = Object.is, finite = Number.isFinite, nan = Number.isNaN
+    let lastSign, lastLayer, lastMag, cached
+    return function () {
+        const x = read()
+        if (!(x instanceof Decimal) || !finite(x.mag)) return calculate(x)
+        const { sign, layer, mag } = x
+        if (cached !== undefined && !nan(sign) && !nan(layer) && is(sign, lastSign) &&
+            is(layer, lastLayer) && is(mag, lastMag)) return cached
+
+        // A pooled scratch Decimal cannot outlive the formula that produced it.
+        cached = Decimal._owned(calculate(x))
+        lastSign = sign
+        lastLayer = layer
+        lastMag = mag
+        return cached
+    }
+}
+
+function makeAdd10Log10Cache(read) {
+    return makeDecimalMemo(read, x => x.add(10).log10())
+}
+
+const casesDoubleLog = makeAdd10Log10Cache(casesLog10)
+const diseaseLog = makeAdd10Log10Cache(() => player.in.infDisease)
+const diseaseDoubleLog = makeAdd10Log10Cache(diseaseLog)
+const diseaseLogPower = makeDecimalMemo(diseaseDoubleLog, x => x.pow(0.1))
+const inverseImmunity = makeDecimalMemo(() => tmp.in.immunity, x => x.pow(-1))
+
+// Conservative sufficient bounds for positive normalized Decimals. Keep the
+// original formulas near each crossover and outside the checked layers.
+// At ee25, single logs are >= 1e25 and the double log is >= 25.
+// Even 25^5 * 3333 exceeds 3e9. Challenge overrides still take priority.
+const cappedDeathsEffect = new Decimal(7e4)
+const cappedSeverityEffect = new Decimal(1e3)
+const cappedCasesEffect = new Decimal(3e9)
+const casualtyCap = new Decimal("ee25")
+const challengePointCap = new Decimal(1e6)
+const cappedCasualtyEffect = new Decimal(1.006)
+const cappedVirusInterval = new Decimal(1.0001)
+const atLeastEE25 = x => x.sign === 1 && x.layer === 2 && x.mag >= 25 && x.mag < 9e15
+const casualtyDimensionBoost = makeDecimalMemo(() => player.f.casualtyTotal,
+    x => atLeastEE25(x) ? casualtyCap : x.add(1).pow(15).min(casualtyCap))
+
+// log10(log10(rate)) >= 1e10 makes challenge 11's raw gain exceed 1e46,
+// hence >1e12 after softcapping. Challenge 12 exceeds its cap even after
+// the sixth root. A banked 1e6 alone is insufficient for challenge 12.
+function cappedInfectionRate(rate) {
+    return rate.sign === 1 && rate.layer === 2 && rate.mag >= 1e10 && rate.mag < 1e12
+}
+
+
+const virusLog10 = makeAdd10Log10Cache(() => player.f.virus)
+const casualtyLog10 = makeAdd10Log10Cache(() => player.f.casualty)
+const deathsLog10 = makeAdd10Log10Cache(() => player.d.points)
+const infLog10 = makeAdd10Log10Cache(() => player.i.points)
+const severityLog10 = makeAdd10Log10Cache(() => player.s.severity)
+const fatalityLog10 = makeAdd10Log10Cache(() => player.f.points)
+const infPowerLog10 = makeAdd10Log10Cache(() => player.in.infPower)
+const vPointsLog10 = makeAdd10Log10Cache(() => player.v.points)
+const rPointsLog10 = makeAdd10Log10Cache(() => player.r.points)
+const uPointsLog10 = makeAdd10Log10Cache(() => player.u.points)
+const sPointsLog10 = makeAdd10Log10Cache(() => player.s.points)
+
+// Reuse the ownership cache's array identity, length and last-ID invalidation.
+function fatalityUpgradesAbove150() {
+    const owned = ownedEntryFor(_upgradeSets, "f", player.f.upgrades)
+    if (owned.above150 === undefined) {
+        owned.above150 = player.f.upgrades.filter(n => n > 150).length
+    }
+    return owned.above150
+}
+
 // ---------- Part 3B: constant Decimals used by hot f / in / s layer functions (built once; Decimals are never mutated) ----------
 // f layer
 const LB_F_EFF_EXP = new Decimal(15)
@@ -408,7 +482,7 @@ addLayer("v", {
             description: "VU21 is stronger based on virus points.",
             cost: new Decimal(25e4),
             effect() {
-                return player.v.points.add(10).log10().pow(0.2)
+                return vPointsLog10().pow(0.2)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("v", 32))
@@ -561,7 +635,7 @@ addLayer("i", {
             effect() {
                 let exp = new Decimal(0.4)
                 if (hasUpgrade("i", 33)) exp = exp.mul(upgradeEffect("i", 33))
-                return player.v.points.add(10).log10().pow(exp)
+                return vPointsLog10().pow(exp)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("i", 13))
@@ -645,7 +719,7 @@ addLayer("i", {
                 if (inChallenge("u", 12)) return decimalOne
                 let exp = new Decimal(1 / 3)
                 if (hasChallenge("u", 12)) exp = exp.mul(tmp.u.challenges[12].rewardEffect)
-                let eff = player.i.points.add(10).log10().pow(exp)
+                let eff = infLog10().pow(exp)
                 if (eff.gte(5e17)) eff = eff.div(5e17).pow(0.5).mul(5e17)
                 if (eff.gte(1e130)) eff = Decimal.pow(10, eff.div(1e130).log10().pow(0.75)).mul(1e130)
                 if (eff.gte("ee57")) eff = Decimal.pow(10, eff.div("ee57").log10().pow(0.9)).mul("ee57")
@@ -761,7 +835,7 @@ addLayer("r", {
             cost: new Decimal(4),
             effect() {
                 if (inChallenge("u", 12)) return decimalOne
-                return player.i.points.add(10).log10().pow(1.2).add(1)
+                return infLog10().pow(1.2).add(1)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("r", 11))
@@ -775,7 +849,7 @@ addLayer("r", {
                 if (inChallenge("u", 21)) return decimalOne
                 let exp = decimalOne
                 if (hasUpgrade("r", 33)) exp = exp.mul(upgradeEffect("r", 33))
-                return player.r.points.add(10).log10().pow(1.6).mul(1.65).add(1).pow(exp)
+                return rPointsLog10().pow(1.6).mul(1.65).add(1).pow(exp)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("r", 12))
@@ -787,7 +861,7 @@ addLayer("r", {
             description: "Virus points boost replicators' first effect base.",
             cost: new Decimal(7),
             effect() {
-                return player.v.points.add(10).log10().pow(0.7).add(1)
+                return vPointsLog10().pow(0.7).add(1)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("r", 13))
@@ -799,7 +873,7 @@ addLayer("r", {
             description: "Virus points boost replicators' second effect.",
             cost: new Decimal(12),
             effect() {
-                return player.v.points.add(10).log10().pow(0.35).add(1)
+                return vPointsLog10().pow(0.35).add(1)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("r", 21))
@@ -816,7 +890,7 @@ addLayer("r", {
             },
             effect() {
                 const start = tmp.r.upgrades[22].softcapStart
-                let eff = casesLog10().add(10).log10().pow(2).div(10).add(1).mul(tmp.u.effect[1])
+                let eff = casesDoubleLog().pow(2).div(10).add(1).mul(tmp.u.effect[1])
                 if (eff.gte(start[0])) eff = eff.div(start[0]).pow(0.5).mul(start[0])
                 if (eff.gte(start[1])) eff = eff.div(start[1]).log10().pow(0.5).pow10().mul(start[1])
                 if (eff.gte(start[2])) eff = eff.div(start[2]).log10().pow(0.75).pow10().mul(start[2])
@@ -842,7 +916,7 @@ addLayer("r", {
                 const start = tmp.r.upgrades[23].softcapStart
                 let exp = decimalOne
                 if (hasUpgrade("u", 24)) exp = exp.mul(upgradeEffect("u", 24))
-                let eff = player.r.points.add(10).log10().pow(2.4).add(1)
+                let eff = rPointsLog10().pow(2.4).add(1)
                 if (hasChallenge("u", 22)) eff = eff.mul(tmp.u.challenges[22].rewardEffect)
                 eff = eff.pow(exp)
                 if (eff.gte(start[0])) eff = eff.div(start[0]).pow(0.3).mul(start[0])
@@ -862,7 +936,7 @@ addLayer("r", {
             cost: new Decimal(20),
             effect() {
                 if (inChallenge("u", 21)) return decimalOne
-                return player.r.points.add(10).log10().pow(3.8).add(1)
+                return rPointsLog10().pow(3.8).add(1)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("r", 31))
@@ -880,7 +954,7 @@ addLayer("r", {
             description: "Cases boost RU12 effect.",
             cost: new Decimal(26),
             effect() {
-                let eff = casesLog10().add(10).log10().pow(0.4).add(1)
+                let eff = casesDoubleLog().pow(0.4).add(1)
                 if (hasUpgrade("in", 146)) eff = eff.pow(upgradeEffect("in", 146))
                 if (eff.gte(1e50)) eff = eff.div(1e50).log10().pow(0.5).pow10().mul(1e50)
                 return eff
@@ -1011,7 +1085,7 @@ addLayer("u", {
         let eff = tmp.u.effectBase.pow(x)
         if (eff.gte("ee15e3")) eff = eff.log10().mul("e5e3").pow("5e14995")
 
-        let eff2 = x.add(10).log10().pow(3)
+        let eff2 = uPointsLog10().pow(3)
         if (hasUpgrade("s", 12)) eff2 = eff2.mul(upgradeEffect("s", 12))
         if (hasUpgrade("u", 23)) eff2 = eff2.pow(upgradeEffect("u", 23))
 
@@ -1213,7 +1287,7 @@ addLayer("u", {
             cost: new Decimal(8),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return casesLog10().add(10).log10().add(10).pow(0.1).div(1.12)
+                return casesDoubleLog().add(10).pow(0.1).div(1.12)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("u", 21))
@@ -1226,7 +1300,7 @@ addLayer("u", {
             cost: decimalTen,
             effect() {
                 if (inChallenge("u", 12) || inChallenge("s", 21)) return decimalOne
-                return player.i.points.add(10).log10().pow(0.26).add(0.13)
+                return infLog10().pow(0.26).add(0.13)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("u", 22))
@@ -1244,7 +1318,7 @@ addLayer("u", {
             effect() {
                 if (inChallenge("u", 12) || inChallenge("s", 21)) return decimalOne
                 const start = tmp.u.upgrades[23].softcapStart
-                let eff = player.i.points.add(10).log10().pow(0.0747)
+                let eff = infLog10().pow(0.0747)
                 if (eff.gte(start[0])) eff = eff.div(start[0]).pow(0.333).mul(start[0])
                 if (eff.gte(start[1])) eff = eff.div(start[1]).pow(0.2).mul(start[1])
                 return eff
@@ -1262,7 +1336,7 @@ addLayer("u", {
             cost: new Decimal(13),
             effect() {
                 if (inChallenge("u", 11) || inChallenge("s", 21)) return decimalOne
-                let eff = player.u.points.add(10).log10().pow(1.523)
+                let eff = uPointsLog10().pow(1.523)
                 return eff
             },
             effectDisplay() {
@@ -1323,7 +1397,7 @@ addLayer("u", {
             rewardEffect() {
                 let x = challengeCompletions("u", 12)
                 let exp = Decimal.div(x, 20).add(0.2)
-                let eff = casesLog10().add(10).log10().pow(exp)
+                let eff = casesDoubleLog().pow(exp)
                 return eff
             },
             rewardDisplay() { return "^" + format(tmp.u.challenges[12].rewardEffect) },
@@ -1381,7 +1455,7 @@ addLayer("u", {
             rewardEffect() {
                 let x = challengeCompletions("u", 22)
                 let exp = Decimal.div(x, 20).add(0.15)
-                let eff = player.v.points.add(10).log10().add(10).log10().pow(exp).div(1.15).max(1)
+                let eff = vPointsLog10().add(10).log10().pow(exp).div(1.15).max(1)
                 return eff
             },
             rewardDisplay() { return "x" + format(tmp.u.challenges[22].rewardEffect) },
@@ -1771,7 +1845,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 11) || inChallenge("s", 21)) return decimalOne
-                return player.s.severity.add(10).log10().pow(3.5).add(10)
+                return severityLog10().pow(3.5).add(10)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("s", 11))
@@ -1983,7 +2057,8 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return player.d.points.add(10).log10().pow(1.2).min(7e4)
+            if (atLeastEE25(player.d.points)) return cappedDeathsEffect
+                return deathsLog10().pow(1.2).min(7e4)
             },
             effectDisplay() {
                 return "/" + format(upgradeEffect("s", 41))
@@ -1999,7 +2074,8 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return player.s.severity.add(10).log10().pow(0.27).min(1e3)
+            if (atLeastEE25(player.s.severity)) return cappedSeverityEffect
+                return severityLog10().pow(0.27).min(1e3)
             },
             effectDisplay() {
                 return "/" + format(upgradeEffect("s", 42))
@@ -2015,7 +2091,8 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return casesLog10().add(10).log10().pow(5).mul(3333).min(3e9)
+            if (atLeastEE25(player.points)) return cappedCasesEffect
+                return casesDoubleLog().pow(5).mul(3333).min(3e9)
             },
             effectDisplay() {
                 return "/" + format(upgradeEffect("s", 43))
@@ -2056,7 +2133,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return casesLog10().add(10).log10()
+                return casesDoubleLog()
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("s", 51))
@@ -2072,7 +2149,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return player.i.points.add(10).log10().pow(0.23)
+                return infLog10().pow(0.23)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("s", 52))
@@ -2092,7 +2169,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.u.points.add(10).log10().pow(-0.1)
+                let eff = uPointsLog10().pow(-0.1)
                 if (hasUpgrade("d", 42)) eff = eff.pow(-1)
                 return eff
             },
@@ -2114,7 +2191,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.r.points.add(10).log10().pow(-0.05)
+                let eff = rPointsLog10().pow(-0.05)
                 if (hasUpgrade("d", 42)) eff = eff.pow(-1)
                 return eff
             },
@@ -2124,7 +2201,7 @@ addLayer("s", {
             unlocked() { return hasUpgrade("s", 53) }
         },
         55: {
-            title: "Heart Failure (SU54)",
+            title: "Heart Failure (SU55)",
             description() { return "<span style='font-size:9px;'>Severity boosts VU13, SU31 buys " + formatWhole(25) + "x more, and unlock a row of death upgrades.</span>" },
             cost: new Decimal("e545850"),
             currencyDisplayName: "severity",
@@ -2132,7 +2209,7 @@ addLayer("s", {
             currencyLayer: "s",
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                return player.s.severity.add(10).log10().pow(0.12)
+                return severityLog10().pow(0.12)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("s", 55))
@@ -2238,7 +2315,7 @@ addLayer("s", {
             start: 1e270, exp: 1.65,
             scale() { return hasUpgrade("s", 43) ? SB_COST_BASE_23.div(upgradeEffect("s", 43)) : SB_COST_BASE_23 },
             base() {
-                return player.v.points.add(10).log10().pow(4)
+                return vPointsLog10().pow(4)
             },
             extra() { return sbTotOf(33) },
             text: (base) => "Multiply 'Infection' (VU12) base by " + format(base) + " (based on virus points)",
@@ -2250,7 +2327,7 @@ addLayer("s", {
             title: "Severity Boost (SB31)",
             start: "e34e5", scale: 1e100, exp: 2,
             base() {
-                return player.d.points.add(10).log10().dilate(0.5).pow(0.2)
+                return deathsLog10().dilate(0.5).pow(0.2)
             },
             extra() { return sbTotOf(33) },
             text: (base) => "Multiply SB11 base by " + format(base) + " (based on deaths)",
@@ -2386,7 +2463,7 @@ addLayer("s", {
                 const x = challengeCompletions("s", 21)
                 let exp = Decimal.div(x, 15).add(0.07)
 
-                let eff = player.d.points.add(10).log10().pow(exp)
+                let eff = deathsLog10().pow(exp)
                 return eff
             },
             rewardDisplay() { return "x" + format(tmp.s.challenges[21].rewardEffect) },
@@ -2424,7 +2501,7 @@ addLayer("s", {
                 let exp = Decimal.div(x, -200).sub(0.02)
                 if (hasUpgrade("d", 42)) exp = exp.neg()
 
-                let eff = player.s.severity.add(10).log10().pow(exp)
+                let eff = severityLog10().pow(exp)
                 return eff
             },
             rewardDisplay() { return "^" + format(tmp.s.challenges[22].rewardEffect) },
@@ -2653,13 +2730,13 @@ addLayer("d", {
         cols: 4,
         11: {
             title: "Deadly (DU11)",
-            description: "Deaths boosts symptom base.",
+            description: "Deaths boost symptom base.",
             cost: decimalTwo,
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
                 let exp = decimalOne
                 if (hasUpgrade("s", 52)) exp = exp.mul(upgradeEffect("s", 52))
-                return player.d.points.add(10).log10().pow(4.5).add(1).pow(exp)
+                return deathsLog10().pow(4.5).add(1).pow(exp)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("d", 11))
@@ -2707,7 +2784,7 @@ addLayer("d", {
             cost: new Decimal(30),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.d.points.add(10).log10().add(10).log10().pow(4)
+                let eff = deathsLog10().add(10).log10().pow(4)
                 if (eff.gte(10)) eff = eff.div(10).pow(0.3).mul(10)
                 return eff
             },
@@ -2757,7 +2834,7 @@ addLayer("d", {
             cost: new Decimal(1e8),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.s.severity.add(10).log10().pow(0.5)
+                let eff = severityLog10().pow(0.5)
                 return eff
             },
             effectDisplay() {
@@ -2775,7 +2852,7 @@ addLayer("d", {
             cost: new Decimal(5e13),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.d.points.add(10).log10().pow(-0.12)
+                let eff = deathsLog10().pow(-0.12)
                 if (hasUpgrade("d", 42)) eff = eff.pow(-1)
                 return eff
             },
@@ -2810,7 +2887,7 @@ addLayer("d", {
             cost: new Decimal(1e46),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.v.points.add(10).log10().pow(0.1)
+                let eff = vPointsLog10().pow(0.1)
                 return eff
             },
             effectDisplay() {
@@ -2830,7 +2907,7 @@ addLayer("d", {
             cost: new Decimal("e2089"),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.d.points.add(10).log10().pow(0.3).sub(1)
+                let eff = deathsLog10().pow(0.3).sub(1)
                 if (eff.gte(5e3)) eff = eff.div(5e3).pow(0.5).mul(5e3)
                 return eff
             },
@@ -2852,7 +2929,7 @@ addLayer("d", {
             cost: new Decimal("2e9100"),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.d.points.add(10).log10().pow(0.025)
+                let eff = deathsLog10().pow(0.025)
                 if (eff.gte("ee57")) eff = eff.div("ee57").log10().pow(0.85).pow10().mul("ee57")
                 if (eff.gte("eee21")) eff = eff.log10().log10().div(10).pow(5e19).pow10()
                 return eff
@@ -2869,7 +2946,7 @@ addLayer("d", {
             cost: new Decimal("8e9291"),
             effect() {
                 if (inChallenge("s", 21)) return decimalOne
-                let eff = player.d.points.add(10).log10().pow(0.015)
+                let eff = deathsLog10().pow(0.015)
                 return eff
             },
             effectDisplay() {
@@ -3022,6 +3099,11 @@ function fatalitySacEffect(value) {
 
     return eff;
 }
+
+// Display, affordability and the temp pass all request the current sacrifice.
+// Each challenge state has its own entry so a completion cannot reuse the old exponent.
+const baseSacrifice = makeDecimalMemo(() => player.f.sac, x => fatalitySacEffect(x.add(1)))
+const boostedSacrifice = makeDecimalMemo(() => player.f.sac, x => fatalitySacEffect(x.add(1)))
 
 let fLastChal = null    // challenge that was active on the previous tick
 
@@ -3880,7 +3962,7 @@ addLayer("f", {
             effect() {
                 let exp = new Decimal(0.2)
                 if (hasUpgrade("f", 73)) exp = exp.mul(3)
-                return player.d.points.add(10).log10().pow(exp)
+                return deathsLog10().pow(exp)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("f", 12))
@@ -3930,7 +4012,7 @@ addLayer("f", {
             description: "Fatality 1st effect is stronger based on deaths.",
             cost: new Decimal(2500),
             effect() {
-                return player.d.points.add(10).log10().add(10).log10().pow(2.5)
+                return deathsLog10().add(10).log10().pow(2.5)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("f", 15))
@@ -3942,7 +4024,7 @@ addLayer("f", {
             description: "Fatality boosts severity gain exponent and unlock three more symptom buyables.",
             cost: new Decimal(5e3),
             effect() {
-                return player.f.points.add(10).log10().add(10).log10().pow(0.25)
+                return fatalityLog10().add(10).log10().pow(0.25)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("f", 21))
@@ -4006,7 +4088,7 @@ addLayer("f", {
             description: "Infectivity boosts DU12.",
             cost: new Decimal(7e7),
             effect() {
-                let eff = player.i.points.add(10).log10().pow(0.13)
+                let eff = infLog10().pow(0.13)
                 if (eff.gte("ee20")) eff = eff.div("ee20").log10().pow(0.8).pow10().mul("ee20")
                 if (eff.gte("ee24")) eff = eff.div("ee24").log10().pow(0.8).pow10().mul("ee24")
                 return eff
@@ -4022,7 +4104,7 @@ addLayer("f", {
             description: "Cases add to the fatality exponent.",
             cost: new Decimal(2e8),
             effect() {
-                return casesLog10().add(10).log10().pow(0.175)
+                return casesDoubleLog().pow(0.175)
             },
             effectDisplay() {
                 return "+" + format(upgradeEffect("f", 32))
@@ -4062,7 +4144,7 @@ addLayer("f", {
             description: "Deaths boost Fatality Dimensions.",
             cost: new Decimal(1e16),
             effect() {
-                return player.d.points.add(10).log10().pow(0.2)
+                return deathsLog10().pow(0.2)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("f", 35))
@@ -4074,7 +4156,7 @@ addLayer("f", {
             description: "Cases boost Fatality Dimensions.",
             cost: new Decimal(1e22),
             effect() {
-                return casesLog10().add(10).log10()
+                return casesDoubleLog()
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("f", 41))
@@ -4113,7 +4195,7 @@ addLayer("f", {
             description: "Fatality boosts cases gain.",
             cost: new Decimal(1e50),
             effect() {
-                let eff = player.f.points.add(10).log10().pow(0.2)
+                let eff = fatalityLog10().pow(0.2)
                 if (eff.gte("ee24")) eff = eff.log10().mul(10).pow(4e22)
                 return eff
             },
@@ -4140,7 +4222,7 @@ addLayer("f", {
             description: "Deaths add to the fatality gain exponent and unlock 'Buy Max' FDs.",
             cost: new Decimal(6.76767e67),
             effect() {
-                let eff = player.d.points.add(10).log10().pow(0.2)
+                let eff = deathsLog10().pow(0.2)
                 if (eff.gte(1e6)) eff = eff.log10().add(4).pow(6)
                 if (eff.gte(1e10)) eff = eff.log10().pow(10)
                 return eff
@@ -4156,7 +4238,7 @@ addLayer("f", {
             description: "Severity boosts fatality dimensions.",
             cost: new Decimal(1.58e158),
             effect() {
-                return player.s.severity.add(10).log10().pow(0.6)
+                return severityLog10().pow(0.6)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("f", 52))
@@ -4168,7 +4250,7 @@ addLayer("f", {
             description: "Infectivity increases multiplier per FD.",
             cost: new Decimal(1.98e198),
             effect() {
-                return player.i.points.add(10).log10().add(10).log10().pow(0.1).div(2)
+                return infLog10().add(10).log10().pow(0.1).div(2)
             },
             effectDisplay() {
                 return "+" + format(upgradeEffect("f", 53))
@@ -4180,7 +4262,7 @@ addLayer("f", {
             description: "Fatality boosts uncoaters' 1st effect.",
             cost: new Decimal(2.42424e242),
             effect() {
-                return player.f.points.add(10).log10().pow(2.35)
+                return fatalityLog10().pow(2.35)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("f", 54))
@@ -4216,7 +4298,7 @@ addLayer("f", {
             description: "Replicators boost fatality power effect.",
             cost: new Decimal("e500"),
             effect() {
-                let eff = player.r.points.add(10).log10().div(7.45)
+                let eff = rPointsLog10().div(7.45)
                 if (eff.gte(1.2)) eff = eff.div(1.2).pow(0.5).mul(1.2)
                 return eff.max(1)
             },
@@ -4231,7 +4313,7 @@ addLayer("f", {
             description: "Fatality adds to the FDM base.",
             cost: new Decimal("e710"),
             effect() {
-                return player.f.points.add(10).log10().pow(0.05).div(50)
+                return fatalityLog10().pow(0.05).div(50)
             },
             effectDisplay() {
                 return "+" + format(upgradeEffect("f", 63))
@@ -4315,7 +4397,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.v.points.add(10).log10().pow(0.5)
+                let eff = vPointsLog10().pow(0.5)
                 return eff
             },
             effectDisplay() {
@@ -4390,7 +4472,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.d.points.add(10).log10().pow(0.15)
+                let eff = deathsLog10().pow(0.15)
                 return eff
             },
             effectDisplay() {
@@ -4414,7 +4496,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualtyTotal.add(1).pow(15).min("ee25")
+                let eff = casualtyDimensionBoost()
                 return eff
             },
             effectDisplay() {
@@ -4438,7 +4520,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualtyTotal.add(1).pow(15).min("ee25")
+                let eff = casualtyDimensionBoost()
                 return eff
             },
             effectDisplay() {
@@ -4503,7 +4585,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().add(10).log10().pow(5)
+                let eff = casualtyLog10().add(10).log10().pow(5)
                 return eff
             },
             effectDisplay() {
@@ -4527,7 +4609,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualtyTotal.add(1).pow(15).min("ee25")
+                let eff = casualtyDimensionBoost()
                 return eff
             },
             effectDisplay() {
@@ -4551,7 +4633,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualtyTotal.add(1).pow(15).min("ee25")
+                let eff = casualtyDimensionBoost()
                 return eff
             },
             effectDisplay() {
@@ -4575,6 +4657,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
+                if (atLeastEE25(player.f.casualty)) return casualtyCap
                 let eff = player.f.casualty.add(1).pow(20).min("ee25")
                 return eff
             },
@@ -4623,7 +4706,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().add(10).log10().pow(1.2)
+                let eff = casualtyLog10().add(10).log10().pow(1.2)
                 if (eff.gte(1.7)) eff = eff.div(1.7).pow(0.3).mul(1.7)
                 return eff
             },
@@ -4710,7 +4793,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.s.severity.add(10).log10().pow(0.1)
+                let eff = severityLog10().pow(0.1)
                 return eff
             },
             effectDisplay() {
@@ -4768,7 +4851,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10()
+                let eff = casualtyLog10()
                 return eff
             },
             effectDisplay() {
@@ -4792,7 +4875,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().pow(0.3).mul(400)
+                let eff = casualtyLog10().pow(0.3).mul(400)
                 if (false /*inChallenge("ct", 32)*/) {
                     if (eff.gte(2.5e8)) eff = eff.div(2.5e8).pow(0.15).mul(2.5e8)
                     if (eff.gte(1e183)) eff = eff.div(1e183).pow(0.4).mul(1e183)
@@ -4823,7 +4906,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10()
+                let eff = casualtyLog10()
                 return eff
             },
             effectDisplay() {
@@ -4871,7 +4954,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().add(10).log10()
+                let eff = casualtyLog10().add(10).log10()
                 return eff
             },
             effectDisplay() {
@@ -4895,7 +4978,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let base = player.r.points.add(10).log10().add(10).log10()
+                let base = rPointsLog10().add(10).log10()
                 let eff = base.pow(3)
                 let eff2 = base.pow(0.5)
                 return [eff, eff2]
@@ -4916,7 +4999,7 @@ addLayer("f", {
         },
         133: {
             title: "Distance (CU63)",
-            description() { return "Divide the max interval by " + formatWhole(20) + " and Distant FMB scaling starts  " + formatWhole(25) + " later." },
+            description() { return "Divide the max interval by " + formatWhole(20) + " and Distant FMB scaling starts " + formatWhole(25) + " later." },
             cost: new Decimal("e800"),
             currencyDisplayName: "casualty",
             currencyInternalName: "casualty",
@@ -4992,14 +5075,16 @@ addLayer("f", {
             }
         },
         142: {
-            title: "Cases MultiBoost (CU72)",
+            title: "Case Scaling (CU72)",
             description() { return "Casualty reduces DB13 cost scaling." },
             cost: new Decimal("e2395"),
             currencyDisplayName: "casualty",
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().add(10).log10().add(10).log10().pow(0.03).min(1.006)
+                // At ee25 the innermost two logs leave at least 25; log10(35)^0.03 > 1.006.
+                if (atLeastEE25(player.f.casualty)) return cappedCasualtyEffect
+                let eff = casualtyLog10().add(10).log10().add(10).log10().pow(0.03).min(1.006)
                 return eff
             },
             effectDisplay() {
@@ -5050,7 +5135,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.points.add(10).log10().add(10).log10().add(10).log10().pow(0.07)
+                let eff = fatalityLog10().add(10).log10().add(10).log10().pow(0.07)
                 return eff
             },
             effectDisplay() {
@@ -5074,7 +5159,7 @@ addLayer("f", {
             currencyInternalName: "casualty",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.points.add(10).log10().pow(0.23)
+                let eff = fatalityLog10().pow(0.23)
                 if (eff.gte(1000)) eff = eff.div(1e3).pow(0.3).mul(1e3)
                 return eff
             },
@@ -5100,7 +5185,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.2).div(15)
+                let eff = virusLog10().pow(0.2).div(15)
                 return eff
             },
             effectDisplay() {
@@ -5124,7 +5209,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().add(10).log10().pow(0.5).div(7e3)
+                let eff = virusLog10().add(10).log10().pow(0.5).div(7e3)
                 return eff
             },
             effectDisplay() {
@@ -5172,7 +5257,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.08).div(13)
+                let eff = virusLog10().pow(0.08).div(13)
                 return eff.min(0.3)
             },
             effectDisplay() {
@@ -5225,7 +5310,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = Decimal.pow(1.2, player.f.upgrades.filter(n => n > 150).length)
+                let eff = Decimal.pow(1.2, fatalityUpgradesAbove150())
                 return eff
             },
             effectDisplay() {
@@ -5249,7 +5334,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                const base = player.f.virus.add(10).log10()
+                const base = virusLog10()
                 const exp = tmp.f.buyables[103].effect.mul(4)
                 let eff = base.pow(exp)
                 let eff2 = base.add(10).log10().pow(exp)
@@ -5278,7 +5363,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.6)
+                let eff = virusLog10().pow(0.6)
                 return eff
             },
             effectDisplay() {
@@ -5302,7 +5387,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.points.add(10).log10().pow(0.6)
+                let eff = fatalityLog10().pow(0.6)
                 return eff
             },
             effectDisplay() {
@@ -5343,7 +5428,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.i.points.add(10).log10().add(10).log10().pow(0.3).div(4)
+                let eff = infLog10().add(10).log10().pow(0.3).div(4)
                 return eff
             },
             effectDisplay() {
@@ -5367,7 +5452,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.s.severity.add(10).log10().add(10).log10().pow(0.4).div(4)
+                let eff = severityLog10().add(10).log10().pow(0.4).div(4)
                 if (eff.gte(1e20)) eff = eff.div(1e20).pow(0.2).mul(1e20)
                 return eff
             },
@@ -5393,7 +5478,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.r.points.add(10).log10().pow(0.25).div(2)
+                let eff = rPointsLog10().pow(0.25).div(2)
                 return eff
             },
             effectDisplay() {
@@ -5419,7 +5504,7 @@ addLayer("f", {
             effect() {
                 let exp = 0.4
                 //if (inChallenge("ct",32)) exp = 0.05
-                let eff = player.f.virus.add(10).log10().pow(exp)
+                let eff = virusLog10().pow(exp)
                 return eff
             },
             effectDisplay() {
@@ -5443,7 +5528,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().add(10).log10().pow(0.3)
+                let eff = virusLog10().add(10).log10().pow(0.3)
                 return eff
             },
             effectDisplay() {
@@ -5469,7 +5554,7 @@ addLayer("f", {
             effect() {
                 let exp = 2
                 //if (inChallenge("ct",32)) exp = 0.3
-                let eff = player.f.virus.add(10).log10().add(10).log10().pow(exp)
+                let eff = virusLog10().add(10).log10().pow(exp)
                 return eff
             },
             effectDisplay() {
@@ -5493,7 +5578,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = casesLog10().add(10).log10().pow(0.1).div(10)
+                let eff = casesDoubleLog().pow(0.1).div(10)
                 return eff
             },
             effectDisplay() {
@@ -5517,7 +5602,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = casesLog10().add(10).log10().pow(0.3).mul(100)
+                let eff = casesDoubleLog().pow(0.3).mul(100)
                 return eff.floor()
             },
             effectDisplay() {
@@ -5541,7 +5626,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().add(10).log10().pow(1.5).mul(200)
+                let eff = virusLog10().add(10).log10().pow(1.5).mul(200)
                 return eff.floor()
             },
             effectDisplay() {
@@ -5565,7 +5650,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.virus.add(10).log10().add(10).log10().pow(0.03)
+                let eff = virusLog10().add(10).log10().pow(0.03)
                 return eff
             },
             effectDisplay() {
@@ -5589,7 +5674,7 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = player.f.casualty.add(10).log10().pow(0.1)
+                let eff = casualtyLog10().pow(0.1)
                 return eff
             },
             effectDisplay() {
@@ -5680,9 +5765,12 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
+                // sqrt(1e9) / 10 > 2000, so the remaining increment is below 0.0001.
+                const virus = player.f.virus
+                if (virus.sign === 1 && virus.layer === 1 && virus.mag >= 1e9 && virus.mag < 9e15) return cappedVirusInterval
                 let exp = 0.5
                 //if (inChallenge("ct",32)) exp = 0.07
-                let eff = player.f.virus.add(10).log10().pow(exp).div(10).add(1)
+                let eff = virusLog10().pow(exp).div(10).add(1)
                 eff = Decimal.div(0.2, eff).add(1).max(1)
                 return eff.max(1.0001)
             },
@@ -5707,8 +5795,8 @@ addLayer("f", {
             currencyInternalName: "virus",
             currencyLayer: "f",
             effect() {
-                let eff = casesLog10().add(10).log10().pow(0.1).div(7).min(0.4)
-                let eff2 = casesLog10().add(10).log10().pow(0.15)
+                let eff = casesDoubleLog().pow(0.1).div(7).min(0.4)
+                let eff2 = casesDoubleLog().pow(0.15)
                 return [eff, eff2]
             },
             effectDisplay() {
@@ -5858,7 +5946,7 @@ addLayer("f", {
                 <br>Multiplier: x${format(this.effect())}`;
             },
             effect() {
-                return fatalitySacEffect(player.f.sac.add(1));
+                return hasChallenge("f", 32) ? boostedSacrifice() : baseSacrifice()
             },
             effectnext() {
                 return fatalitySacEffect(player.f.buyables[11]).div(this.effect());
@@ -6052,7 +6140,7 @@ addLayer("f", {
                 return des
             },
             rewardEffect() {
-                let c12 = player.f.casualty.add(10).log10().pow(1.5)
+                let c12 = casualtyLog10().pow(1.5)
                 return c12
             },
             rewardDisplay() { return "x" + format(this.rewardEffect()) },
@@ -6219,7 +6307,7 @@ addLayer("f", {
                 return des
             },
             rewardEffect() {
-                let c12 = player.f.points.add(10).log10().pow(0.7).dilate(1.2)
+                let c12 = fatalityLog10().pow(0.7).dilate(1.2)
                 return c12
             },
             rewardDisplay() { return "x" + format(this.rewardEffect()) },
@@ -6251,7 +6339,7 @@ addLayer("f", {
                 return des
             },
             rewardEffect() {
-                let c12 = player.f.points.add(10).log10().add(10).log10().pow(0.1).sub(1).mul(0.8).add(1)
+                let c12 = fatalityLog10().add(10).log10().pow(0.1).sub(1).mul(0.8).add(1)
                 return c12
             },
             rewardDisplay() { return "^" + format(this.rewardEffect()) },
@@ -6274,6 +6362,22 @@ addLayer("f", {
         }),
     },
 });
+
+// Match the exact ownership and challenge checks, including deactivation.
+// The two upgrade effects are read at the same position in the temp pass.
+layers.f.DimScaling.tempInputs = () => [
+    inChallenge("f", 41), inChallenge("f", 21),
+    hasUpgrade("f", 65), hasUpgrade("f", 73), hasUpgrade("f", 84),
+    hasUpgrade("f", 111), hasUpgrade("f", 115), hasUpgrade("f", 122), hasUpgrade("f", 134),
+    hasUpgrade("f", 154) && upgradeEffect("f", 154),
+    hasUpgrade("f", 185) && upgradeEffect("f", 185)[0],
+    hasChallenge("f", 41), hasUpgrade("in", 35)
+]
+layers.f.buyables[33].sScale.tempInputs = () => [
+    hasUpgrade("in", 54) && upgradeEffect("in", 54),
+    hasUpgrade("in", 55) && upgradeEffect("in", 55)
+]
+layers.f.clickables[13].effect.tempInputs = () => [player.f.sac, hasChallenge("f", 32)]
 
 
 const MUTATIONS = ["C", "CO", "COB", "COV", "COVA", "COVE", "COVO", "COVI", "COVIS", "COVIR", "COVIC", "COVIP", "COVIT", "COVIM", "COVID"]
@@ -6396,7 +6500,7 @@ addLayer("in", {
     infDiseaseGain() {
         if (player.in.infPower.lt(LB_E327)) return decimalZero
         const disGainEff = tmp.in.buyables[41].effect
-        let eff = player.in.infPower.add(10).log10().div(327)
+        let eff = infPowerLog10().div(327)
         if (hasUpgrade("in", 151)) eff = eff.mul(upgradeEffect("in", 151))
         eff = eff.mul(disGainEff).pow(disGainEff)
         if (hasUpgrade("in", 113)) eff = eff.mul(upgradeEffect("in", 113))
@@ -6432,7 +6536,7 @@ addLayer("in", {
         return i
     },
     immCap() {
-        let i = tmp.in.immunity.pow(-1)
+        let i = inverseImmunity()
         if (i.gte(0.064)) i = i.div(0.064).pow(0.4).mul(0.064)
         i = Decimal.add(3.43, i).min(1.79769e308)
         if (i.gte(3.75)) i = i.div(3.75).pow(0.3).mul(3.75)
@@ -6470,6 +6574,10 @@ addLayer("in", {
         return row1Total.add(row2Total.mul(10))
     },
     getIISpent() {
+        if (tmp.in.deactivated) return decimalZero
+        const owned = ownedEntryFor(_upgradeSets, "in", player.in.upgrades)
+        // Costs in rows 5–7 are constants. A temp rebuild replaces the table.
+        if (owned.iiTable === tmp.in.upgrades && owned.iiSpent !== undefined) return owned.iiSpent
         let spent = decimalZero
         for (let i = 50; i <= 80; i++) {
             if (hasUpgrade("in", i)) {
@@ -6479,7 +6587,9 @@ addLayer("in", {
                 }
             }
         }
-        return spent
+        owned.iiTable = tmp.in.upgrades
+        owned.iiSpent = Decimal._owned(spent)
+        return owned.iiSpent
     },
     getIILeft() {
         return tmp.in.getII.sub(tmp.in.getIISpent)
@@ -6661,7 +6771,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(200),
             effect() {
-                return player.in.infPower.add(10).log10().pow(150)
+                return infPowerLog10().pow(150)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 11))
@@ -6710,7 +6820,7 @@ addLayer("in", {
             effect() {
                 let exp = decimalTwo
                 if (hasUpgrade("in", 64)) exp = exp.mul(upgradeEffect("in", 64))
-                let eff = casesLog10().add(10).log10().add(10).log10().pow(exp)
+                let eff = casesDoubleLog().add(10).log10().pow(exp)
                 let eff2 = slog10(player.points.add(10)).pow(1.4)
                 return [eff, eff2]
             },
@@ -6744,7 +6854,7 @@ addLayer("in", {
             cost: new Decimal(2e4),
             effect() {
                 let eff = slog10(player.i.points.add(10)).pow(0.5)
-                let eff2 = player.i.points.add(10).log10().pow(0.08)
+                let eff2 = infLog10().pow(0.08)
                 if (eff2.gte("ee21")) eff2 = Decimal.pow(10, eff2.div("ee21").log10().pow(0.8)).mul("ee21")
                 return [eff, eff2]
             },
@@ -6765,7 +6875,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(3e4),
             effect() {
-                let eff = player.i.points.add(10).log10().add(10).log10().pow(0.3)
+                let eff = infLog10().add(10).log10().pow(0.3)
                 if (hasUpgrade("in", 42)) eff = eff.pow(upgradeEffect("in", 42))
                 if (eff.gte("ee10")) eff = Decimal.pow(10, eff.div("ee10").log10().pow(0.85)).mul("ee10")
                 return eff
@@ -6784,7 +6894,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(25e4),
             effect() {
-                return player.in.infPower.add(10).log10()
+                return infPowerLog10()
             },
             effectDisplay() {
                 return "+" + format(upgradeEffect("in", 22))
@@ -6821,7 +6931,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(4e9),
             effect() {
-                return player.in.infPower.add(10).log10().pow(0.8)
+                return infPowerLog10().pow(0.8)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 24))
@@ -6851,7 +6961,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(2e11),
             effect() {
-                const base = player.f.casualty.add(10).log10().add(10).log10()
+                const base = casualtyLog10().add(10).log10()
                 let eff = base.pow(0.5).div(2).max(1).min(2)
                 let eff2 = base.pow(2).div(5)
                 return [eff, eff2]
@@ -6878,7 +6988,7 @@ addLayer("in", {
             unlocked() { return hasUpgrade("in", 26) }
         },
         32: {
-            title: "Powerful Infection (INU32)",
+            title: "Multiplied Infection (INU32)",
             description: "FMBs boost infection power gain.",
             currencyDisplayName: "infection power",
             currencyInternalName: "infPower",
@@ -6920,7 +7030,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(4e109),
             effect() {
-                let eff = player.in.infPower.add(10).log10().add(10).log10().pow(18)
+                let eff = infPowerLog10().add(10).log10().pow(18)
                 //if (inChallenge("ct", 32)) return eff.min(5e5)
                 return eff.min(900000)
             },
@@ -6937,7 +7047,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(1e110),
             effect() {
-                let eff = player.in.infPower.add(10).log10().add(10).log10().pow(5).mul(150)
+                let eff = infPowerLog10().add(10).log10().pow(5).mul(150)
                 if (eff.gte(1e4)) eff = eff.div(1e4).pow(0.25).mul(1e4)
                 return eff
             },
@@ -6991,7 +7101,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 51) },
             pay() { },
             effect() {
-                let eff = player.f.points.add(10).log10().add(10).log10().pow(0.04)
+                let eff = fatalityLog10().add(10).log10().pow(0.04)
                 if (hasUpgrade("in", 123)) eff = eff.pow(5)
                 return eff.min(3)
             },
@@ -7025,7 +7135,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 52) },
             pay() { },
             effect() {
-                let eff = player.f.points.add(10).log10().add(10).log10().pow(0.5)
+                let eff = fatalityLog10().add(10).log10().pow(0.5)
                 return eff.min(4.7)
             },
             effectDisplay() {
@@ -7045,7 +7155,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 53) },
             pay() { },
             effect() {
-                let eff = player.in.infPower.add(10).log10().add(10).log10().pow(1.8)
+                let eff = infPowerLog10().add(10).log10().pow(1.8)
                 return eff.min(7.7)
             },
             effectDisplay() {
@@ -7100,7 +7210,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 61) && tmp.in.getPathsLeft >= 1 },
             pay() { },
             effect() {
-                let eff = player.in.infPower.add(10).log10().pow(0.25)
+                let eff = infPowerLog10().pow(0.25)
                 return eff
             },
             effectDisplay() {
@@ -7133,7 +7243,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 63) },
             pay() { },
             effect() {
-                let eff = player.in.infPower.add(10).log10().pow(0.603)
+                let eff = infPowerLog10().pow(0.603)
                 return eff
             },
             effectDisplay() {
@@ -7153,7 +7263,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 61) && tmp.in.getPathsLeft >= 1 },
             pay() { },
             effect() {
-                let eff = player.in.infDisease.add(10).log10().pow(0.55)
+                let eff = diseaseLog().pow(0.55)
                 return eff.min(1e3)
             },
             effectDisplay() {
@@ -7173,7 +7283,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 65) },
             pay() { },
             effect() {
-                let eff = player.in.infDisease.add(10).log10().pow(2)
+                let eff = diseaseLog().pow(2)
                 return eff
             },
             effectDisplay() {
@@ -7183,7 +7293,7 @@ addLayer("in", {
         },
         71: {
             title: "IIU82",
-            description() { return "Infection power boost IDU12." },
+            description() { return "Infection power boosts IDU12." },
             currencyDisplayName: "infected infections",
             currencyInternalName: "getIILeft",
             currencyLocation() {
@@ -7193,7 +7303,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 66) },
             pay() { },
             effect() {
-                let eff = player.in.infPower.add(10).log10().pow(0.4)
+                let eff = infPowerLog10().pow(0.4)
                 return eff
             },
             effectDisplay() {
@@ -7213,7 +7323,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 61) && tmp.in.getPathsLeft >= 1 },
             pay() { },
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.175)
+                let eff = virusLog10().pow(0.175)
                 return eff
             },
             effectDisplay() {
@@ -7233,7 +7343,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 72) },
             pay() { },
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.65)
+                let eff = virusLog10().pow(0.65)
                 return eff
             },
             effectDisplay() {
@@ -7253,7 +7363,7 @@ addLayer("in", {
             canAfford() { return hasUpgrade("in", 73) },
             pay() { },
             effect() {
-                let eff = player.f.virus.add(10).log10().pow(0.35)
+                let eff = virusLog10().pow(0.35)
                 return eff
             },
             effectDisplay() {
@@ -7324,7 +7434,7 @@ addLayer("in", {
             effect() {
                 let exp = decimalTen
                 if (hasUpgrade("in", 71)) exp = exp.mul(upgradeEffect("in", 71))
-                return player.in.infDisease.add(10).log10().pow(exp)
+                return diseaseLog().pow(exp)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("in", 112))
@@ -7333,13 +7443,13 @@ addLayer("in", {
         },
         113: {
             title: "Infectious Power (IDU13)",
-            description: "Infection power boost infectious diseases gain.",
+            description: "Infection power boosts infectious diseases gain.",
             currencyDisplayName: "infectious diseases",
             currencyInternalName: "infDisease",
             currencyLayer: "in",
             cost: new Decimal(15e6),
             effect() {
-                return player.in.infPower.add(10).log10().pow(1.2)
+                return infPowerLog10().pow(1.2)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("in", 113))
@@ -7372,7 +7482,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(2e57),
             effect() {
-                return tmp.in.immunity.pow(-1).mul(1e3).pow(5)
+                return inverseImmunity().mul(1e3).pow(5)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("in", 116))
@@ -7406,7 +7516,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal(3e128),
             effect() {
-                return tmp.in.immunity.pow(-1).mul(1e3).pow(31.5)
+                return inverseImmunity().mul(1e3).pow(31.5)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("in", 122))
@@ -7503,7 +7613,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("3e548"),
             effect() {
-                return player.in.infDisease.add(10).log10().add(10).log10().pow(0.1)
+                return diseaseLogPower()
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 133))
@@ -7512,13 +7622,13 @@ addLayer("in", {
         },
         134: {
             title: "Disfectease (IDU34)",
-            description: "Infectious diseases dilate cases gain.",
+            description: "Infection power increases IDB11 base.",
             currencyDisplayName: "infectious diseases",
             currencyInternalName: "infDisease",
             currencyLayer: "in",
             cost: new Decimal("3e553"),
             effect() {
-                return player.in.infPower.add(10).log10().add(10).log10().pow(0.15).div(32.91)
+                return infPowerLog10().add(10).log10().pow(0.15).div(32.91)
             },
             effectDisplay() {
                 return "+" + format(upgradeEffect("in", 134))
@@ -7533,7 +7643,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("2e1989"),
             effect() {
-                return player.in.infDisease.add(10).log10().add(10).log10().pow(2)
+                return diseaseDoubleLog().pow(2)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 135))
@@ -7548,7 +7658,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("2e1998"),
             effect() {
-                let eff = player.in.infDisease.add(10).log10().add(10).log10().pow(0.1).div(200)
+                let eff = diseaseLogPower().div(200)
                 if (eff.gte(0.1)) eff = slog10(eff.mul(100)).div(10)
                 return eff
             },
@@ -7596,7 +7706,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("e2988"),
             effect() {
-                let eff = player.f.points.add(10).log10().pow(0.15)
+                let eff = fatalityLog10().pow(0.15)
                 if (eff.gte("ee3")) eff = eff.log10().pow(1e3 / 3)
                 return eff
             },
@@ -7614,7 +7724,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("2e3284"),
             effect() {
-                return player.in.infDisease.add(10).log10().add(10).log10()
+                return diseaseDoubleLog()
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 144))
@@ -7638,7 +7748,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("e6886"),
             effect() {
-                let eff = player.in.infDisease.add(10).log10().add(10).log10().add(10).log10().pow(3.5)
+                let eff = diseaseDoubleLog().add(10).log10().pow(3.5)
                 //if (eff.gte(2.3) && inChallenge("ct", 32)) eff = eff.div(2.3).pow(0.15).mul(2.3)
                 if (eff.gte(2.5)) eff = eff.div(2.5).pow(0.25).mul(2.5)
                 if (eff.gte(2.7)) eff = eff.div(2.7).pow(0.15).mul(2.7)
@@ -7659,7 +7769,7 @@ addLayer("in", {
             currencyLayer: "in",
             cost: new Decimal("3e10178"),
             effect() {
-                return casesLog10().add(10).log10().pow(0.35)
+                return casesDoubleLog().pow(0.35)
             },
             effectDisplay() {
                 return "x" + format(upgradeEffect("in", 151))
@@ -7668,13 +7778,13 @@ addLayer("in", {
         },
         152: {
             title: "Diseased (IDU52)",
-            description: "Infectious diseases divide immnunity and unlock a disease buyable.",
+            description: "Infectious diseases divide immunity and unlock a disease buyable.",
             currencyDisplayName: "infectious diseases",
             currencyInternalName: "infDisease",
             currencyLayer: "in",
             cost: new Decimal("5e34836"),
             effect() {
-                return player.in.infDisease.add(10).log10().add(10).log10().pow(4)
+                return diseaseDoubleLog().pow(4)
             },
             effectDisplay() {
                 return "/" + format(upgradeEffect("in", 152))
@@ -7682,14 +7792,14 @@ addLayer("in", {
             unlocked() { return hasUpgrade("in", 151) }
         },
         153: {
-            title: "Immune Cases (IDU52)",
+            title: "Immune Cases (IDU53)",
             description: "Immunity dilates cases gain.",
             currencyDisplayName: "infectious diseases",
             currencyInternalName: "infDisease",
             currencyLayer: "in",
             cost: new Decimal("e85508"),
             effect() {
-                return tmp.in.immunity.pow(-1).mul(1e3).add(10).log10().add(10).log10().pow(0.3)
+                return inverseImmunity().mul(1e3).add(10).log10().add(10).log10().pow(0.3)
             },
             effectDisplay() {
                 return "^" + format(upgradeEffect("in", 153))
@@ -7730,7 +7840,9 @@ addLayer("in", {
             },
             cp() {
                 const x = player.in.challPoints[0]
-                let gain = Decimal.pow(4, pointGenNow().add(1).max(1).log10().add(1).max(1).log10().div(27e6).sub(1)).pow(1 / 5).mul(100)
+                const rate = pointGenNow()
+                if (cappedInfectionRate(rate) && x.sign >= 0 && Number.isFinite(x.mag)) return challengePointCap
+                let gain = Decimal.pow(4, rate.add(1).max(1).log10().add(1).max(1).log10().div(27e6).sub(1)).pow(1 / 5).mul(100)
                 if (gain.gte(1e4)) gain = gain.div(1e4).pow(0.2).mul(1e4)
                 if (hasUpgrade("in", 151)) gain = gain.mul(2)
                 return gain.max(x).floor().min(1e6)
@@ -7756,7 +7868,7 @@ addLayer("in", {
             },
             rewardEffect() {
                 const x = player.in.challPoints[0]
-                let eff = player.in.infDisease.add(10).log10().add(10).log10().pow(0.1).div(1111).mul(x.pow(0.3))
+                let eff = diseaseLogPower().div(1111).mul(x.pow(0.3))
                 return eff
             },
             rewardDisplay() {
@@ -7782,7 +7894,9 @@ addLayer("in", {
             },
             cp() {
                 const x = player.in.challPoints[1]
-                let gain = Decimal.pow(3, pointGenNow().add(1).max(1).log10().div(27525000).sub(1)).mul(100).max(x)
+                const rate = pointGenNow()
+                if (cappedInfectionRate(rate) && x.sign >= 0 && Number.isFinite(x.mag)) return challengePointCap
+                let gain = Decimal.pow(3, rate.add(1).max(1).log10().div(27525000).sub(1)).mul(100).max(x)
                 if (gain.gte(1e5)) gain = gain.div(1e5).pow(1 / 6).mul(1e5)
                 return gain.floor().min(1e6)
             },
@@ -7807,7 +7921,7 @@ addLayer("in", {
             },
             rewardEffect() {
                 const x = player.in.challPoints[1]
-                let eff = casesLog10().add(10).log10().pow(0.03).div(2.3).mul(x.add(1).max(1).log10().pow(0.5))
+                let eff = casesDoubleLog().pow(0.03).div(2.3).mul(x.add(1).max(1).log10().pow(0.5))
                 if (eff.gte(7)) eff = eff.add(3).log10().add(6)
                 return eff.max(1)
             },
@@ -7822,9 +7936,12 @@ addLayer("in", {
     }
 });
 
+layers.in.upgrades[32].effect.tempInputs = () => [player.f.buyables[33]]
+layers.in.upgrades[33].effect.tempInputs = () => [player.f.buyables[33]]
+
 
 addLayer("stat", {
-    name: "Achievements", // This is optional, only used in a few places, If absent it just uses the layer id.
+    name: "Statistics", // This is optional, only used in a few places, If absent it just uses the layer id.
     symbol: "ST", // This appears on the layer's node. Default is the id with the first letter capitalized
     position: 0, // Horizontal position within a row. By default it uses the layer id and sorts in alphabetical order
     startData() {
@@ -8282,7 +8399,7 @@ addLayer("a", {
         },
         62: {
             name: "Fatally Challenged",
-            tooltip: "Complete 4 Fatality Challenges Reward: 5 AP.",
+            tooltip: "Complete 4 Fatality Challenges. Reward: 5 AP.",
             done() {
                 return hasChallenge("f", 11) && hasChallenge("f", 12) && hasChallenge("f", 21) && hasChallenge("f", 22)
             },
@@ -9167,7 +9284,7 @@ addLayer("a", {
         },
         205: {
             name: "UnBoostered Virus",
-            tooltip: "Get 1 symptom in 'Booster Vaccine'. Reward: 100 AP, AP boosts base cases gain at 1 symptom and remove AP effect hardcap in 'Booster Challenge'.",
+            tooltip: "Get 1 symptom in 'Booster Vaccine'. Reward: 100 AP, AP boosts base cases gain at 1 symptom and remove AP effect hardcap in 'Booster Vaccine'.",
             done() {
                 return player.s.points.gte(1) && inChallenge("ct",32)
             },
@@ -9766,3 +9883,5 @@ addLayer("a", {
         }
     },
 })
+
+layers.a.effect.tempInputs = () => [player.a.points, hasAchievement("a", 42)]

@@ -51,18 +51,19 @@ var systemComponents = {
 			this.$watch(() => constructNodeStyle(this.layer), (v) => { if (!sameTempValue(this.nodeStyle, v)) this.nodeStyle = v })
 		},
 		methods: {
-			// Same text as the old inline :text expression. Skipped while the node is hidden, tooltip is disabled, or neither hovered nor force-shown.
+			// Skip formatting for hidden, disabled and unrequested tooltips.
 			tipText() {
 				const layer = this.layer
 				if (!nodeShown(layer) || !(tmp[layer].tooltip != '') || (!this.hovered && !player[layer].forceTooltip)) return ""
-				return (tmp[layer].isLayer) ? (
-					player[layer].unlocked ? (tmp[layer].tooltip ? tmp[layer].tooltip : formatWhole(player[layer].points) + ' ' + tmp[layer].resource)
-					: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'Reach ' + formatWhole(tmp[layer].requires) + ' ' + tmp[layer].baseResource + ' to unlock (You have ' + formatWhole(tmp[layer].baseAmount) + ' ' + tmp[layer].baseResource + ')')
-				)
-				: (
-					tmp[layer].canClick ? (tmp[layer].tooltip ? tmp[layer].tooltip : 'I am a button!')
-					: (tmp[layer].tooltipLocked ? tmp[layer].tooltipLocked : 'I am a button!')
-				)
+				const t = tmp[layer]
+				if (!t.isLayer) return (t.canClick ? t.tooltip : t.tooltipLocked) || 'I am a button!'
+				if (player[layer].unlocked) {
+					return t.tooltip || pluralizeWhole(player[layer].points, t.resourceSingular || t.resource, t.resource)
+				}
+				if (t.tooltipLocked) return t.tooltipLocked
+				const singular = t.baseResourceSingular || t.baseResource
+				return 'Reach ' + pluralizeWhole(t.requires, singular, t.baseResource) +
+					' to unlock (You have ' + pluralizeWhole(t.baseAmount, singular, t.baseResource) + ')'
 			},
 		},
 		template: `
@@ -102,7 +103,7 @@ var systemComponents = {
 				front: !tmp.scrolled,
 			}"
 			v-bind:style="nodeStyle">
-			<span class="nodeLabel" v-html="(abb !== '' && tmp[layer].image === undefined) ? abb : '&nbsp;'"></span>
+			<span class="nodeLabel" v-patch-html="_s((abb !== '' && tmp[layer].image === undefined) ? abb : '&nbsp;')"></span>
 			<tooltip
       v-if="tmp[layer].tooltip != '' && (hovered || player[layer].forceTooltip)"
 			:text="tip"></tooltip>
@@ -170,7 +171,7 @@ template: `
 <span v-if="snap.nameShown" class="overlayThing"> {{snap.pointsName}}</span>
 <br>
 <span v-if="snap.canGen" class="overlayThing">({{snap.rateText}}/sec)</span>
-<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-html="thing"></span></div>
+<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-patch-html="_s(thing)"></span></div>
 </div>
 `
 },
@@ -202,6 +203,119 @@ template: `
     },
 
     'options-tab': {
+        components: {
+            'custom-notation-editor': {
+                data() {
+                    const saved = CustomNotation.read(options.customAlphabet)
+                    return {
+                        draft: this.toDraft(saved.config), transfer: '', message: '', readingFile: false,
+                        tiers: [{ key: 'tier1', label: 'Tier 1 · Main', separator: 'separator1' },
+                                { key: 'tier2', label: 'Tier 2 · Promoted', separator: 'separator2' }]
+                    }
+                },
+                computed: {
+                    checked() {
+                        try {
+                            const { tier1, tier2 } = this.draft
+                            return CustomNotation.validate({ ...this.draft,
+                                tier1: tier1.split('\n'), tier2: tier2.split('\n') })
+                        } catch (error) { return { error: error.message } }
+                    },
+                    preview() {
+                        const config = this.checked.config
+                        if (!config) return []
+                        return [
+                            ['10¹²', '1e12'], ['10³⁹⁰', '1e390'],
+                            ['Promoted', Decimal.fromComponents(1, 260, 1e10)],
+                            ['Final marker', Decimal.fromComponents(1, 1e20, 1e10)],
+                            ['10⁻¹⁵', '1e-15']
+                        ].map(([label, value]) => [label, formatLetters(new Decimal(value), 2, config)])
+                    }
+                },
+                methods: {
+                    toDraft(config) {
+                        return { ...config, tier1: config.tier1.join('\n'), tier2: config.tier2.join('\n') }
+                    },
+                    apply() {
+                        if (this.checked.error) return
+                        setCustomNotation(this.checked.config)
+                        save()
+                        this.message = 'Applied.'
+                    },
+                    reset() {
+                        this.draft = this.toDraft(CustomNotation.defaults.config)
+                        this.message = 'Defaults loaded. Apply to save.'
+                    },
+                    async importFile(event) {
+                        const input = event.target
+                        const file = input.files[0]
+                        if (!file) return
+                        input.value = ''
+                        if (file.size > CustomNotation.maxBytes) {
+                            this.message = 'Choose a JSON file of at most 128 KiB.'
+                            return
+                        }
+                        this.readingFile = true
+                        try {
+                            this.importPreset(await file.text())
+                        } catch {
+                            this.message = 'Could not read the file. Try selecting it again.'
+                        } finally {
+                            this.readingFile = false
+                        }
+                    },
+                    importPreset(raw = this.transfer) {
+                        try {
+                            this.draft = this.toDraft(CustomNotation.parse(raw).config)
+                            this.transfer = raw
+                            this.message = 'Imported for preview. Apply to save.'
+                        } catch (error) { this.message = error.message }
+                    },
+                    exportPreset() {
+                        if (this.checked.error) return
+                        this.transfer = CustomNotation.exportJSON(this.checked.config)
+                        this.message = 'JSON selected. Copy it to share your alphabet.'
+                        this.$nextTick(() => this.$refs.json.select())
+                    }
+                },
+                template: `
+                <fieldset class="custom-notation" :disabled="readingFile" @keydown.stop @input="message = ''">
+                    <legend>Custom notation</legend>
+                    <p>Enter 2–128 symbols per tier, one per line. Use letters, short words or emoji.
+                       Each symbol can have up to 16 characters. Leave separators blank to join symbols.</p>
+                    <div class="custom-tiers">
+                        <div v-for="tier in tiers" :key="tier.key">
+                            <label>{{ tier.label }}
+                                <textarea v-model="draft[tier.key]" rows="5" maxlength="16384" spellcheck="false"></textarea>
+                            </label>
+                            <label>{{ tier.label }} separator
+                                <input v-model="draft[tier.separator]" maxlength="128" placeholder="None" spellcheck="false">
+                            </label>
+                        </div>
+                    </div>
+                    <label>Tier 3 · Final marker
+                        <input v-model="draft.tier3" maxlength="128" spellcheck="false">
+                    </label>
+                    <p v-if="checked.error" role="alert">{{ checked.error }}</p>
+                    <table v-else aria-label="Custom notation preview">
+                        <tr v-for="row in preview" :key="row[0]"><th scope="row">{{row[0]}}</th><td>{{row[1]}}</td></tr>
+                    </table>
+                    <button type="button" :disabled="!!checked.error" @click="apply">Apply and save</button>
+                    <button type="button" @click="reset">Restore defaults</button>
+                    <details>
+                        <summary>Import or export notation</summary>
+                        <input ref="presetFile" type="file" accept=".json,application/json" style="display:none" @change="importFile">
+                        <button type="button" @click="$refs.presetFile.click()">Import file</button>
+                        <label>Custom notation JSON
+                            <textarea ref="json" v-model="transfer" rows="4" maxlength="131072" spellcheck="false"></textarea>
+                        </label>
+                        <button type="button" @click="importPreset()">Import for preview</button>
+                        <button type="button" :disabled="!!checked.error" @click="exportPreset">Export draft</button>
+                    </details>
+                    <p role="status">{{message}}</p>
+                </fieldset>`
+            }
+        },
         template: `
         <div>
         <table>
@@ -231,14 +345,14 @@ template: `
         </table>
         <br>
         <div>
-            Update Rate: {{ options.updateRate !== undefined ? options.updateRate : 60 }} FPS<br>
+            Display Rate: {{ options.updateRate !== undefined ? options.updateRate : 60 }} FPS<br>
             <input type="range" min="10" max="60" step="1"
                 v-bind:value="options.updateRate !== undefined ? options.updateRate : 60"
                 oninput="setUpdateRate(this.value)"
                 onchange="setUpdateRate(this.value); save()"
                 style="width: 260px; margin-top: 6px;">
             <br>
-            <span style="font-size: 12px;">10 FPS (lowest, saves battery) &ndash; 60 FPS (smoothest)</span>
+            <span style="font-size: 12px;">10–60 FPS · Calculations and automation stay at the same rate.</span>
         </div>
 		<div style="margin-top: 14px;">
 			Notation:
@@ -247,6 +361,7 @@ template: `
 				<option v-for="n in NOTATIONS" v-bind:value="n" v-bind:selected="n === (options.notation || 'Scientific')">{{ n }}</option>
 			</select>
 		</div>
+        <custom-notation-editor v-if="options.notation === 'Custom'"></custom-notation-editor>
         </div>`
     },
 
@@ -259,7 +374,7 @@ template: `
 
 	'tooltip' : {
 		props: ['text'],
-		template: `<div class="tooltip" v-html="text"></div>
+		template: `<div class="tooltip" v-patch-html="_s(text)"></div>
 		`
 	},
 
@@ -275,7 +390,7 @@ template: `
 	'particle': {
 		props: ['data', 'index'],
 		template: `<div><div class='particle instant' v-bind:style="[constructParticleStyle(data), data.style]" 
-			v-on:click="run(data.onClick, data)"  v-on:mouseenter="run(data.onMouseEnter, data)" v-on:mouseleave="run(data.onMouseLeave, data)" ><span v-html="data.text"></span>
+			v-on:click="run(data.onClick, data)"  v-on:mouseenter="run(data.onMouseEnter, data)" v-on:mouseleave="run(data.onMouseLeave, data)" ><span v-patch-html="_s(data.text)"></span>
 		</div>
 		<svg version="2" v-if="data.color">
 		<mask v-bind:id="'pmask' + data.id">

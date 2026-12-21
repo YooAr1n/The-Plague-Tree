@@ -17,12 +17,19 @@ function getStartOptions() {
 		hideMilestonePopups: false,
 		news: true,
 		notation: "Scientific",
+		customAlphabet: "",
 		updateRate: 60
 	}
 }
 
 // YooA / Arin / IS-tropy left out on purpose
-const NOTATIONS = ["Scientific", "Engineering", "Standard", "Standard (Long Scale)", "Mixed Scientific", "Mixed Scientific (Long Scale)", "Mixed Engineering", "Mixed Engineering (Long Scale)", "Logarithm", "Mixed Logarithm", "Mixed Logarithm (Long Scale)", "Korean", "Letters", "Cancer", "Blind", "YesNo"];
+const NOTATIONS = ["Scientific", "Engineering", "Standard", "Standard (Long Scale)", "Mixed Scientific", "Mixed Scientific (Long Scale)", "Mixed Engineering", "Mixed Engineering (Long Scale)", "Logarithm", "Mixed Logarithm", "Mixed Logarithm (Long Scale)", "Korean", "Letters", "Cancer", "Blind", "YesNo", "Custom"];
+
+function setCustomNotation(config) {
+	const preset = CustomNotation.validate(config)
+	Vue.set(options, "customAlphabet", preset.encoded)
+	setNotation("Custom")
+}
 
 function setNotation(name) {
 	if (!NOTATIONS.includes(name)) name = "Scientific";

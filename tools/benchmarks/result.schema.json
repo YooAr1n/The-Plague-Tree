@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.invalid/plague-tree-benchmark-result-v1.schema.json",
+  "title": "The Plague Tree benchmark attempt",
+  "type": "object",
+  "required": ["schema", "attemptId", "createdUtc", "executionStatus", "validity", "workloadId", "workloadFingerprint", "environmentProfile", "environmentFingerprint", "fixtureFingerprint", "rawProfilerResult", "hostTelemetry", "validation"],
+  "properties": {
+    "schema": { "const": 1 },
+    "attemptId": { "type": "string", "minLength": 1 },
+    "createdUtc": { "type": "string", "format": "date-time" },
+    "executionStatus": { "enum": ["completed", "failed", "interrupted", "browser-crashed"] },
+    "validity": { "enum": ["INVALID", "INTERRUPTED", "VALID", "VALID_NOT_COMPARABLE"] },
+    "environmentProfile": { "enum": ["isolated", "concurrent-mir4"] },
+    "workloadId": { "type": "string" },
+    "workloadFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "environmentFingerprint": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "fixtureFingerprint": { "type": ["string", "null"] },
+    "rawProfilerResult": { "type": ["object", "null"] },
+    "hostTelemetry": { "type": ["object", "null"] },
+    "validation": { "type": "object", "required": ["status", "reasons"], "properties": { "status": { "type": "string" }, "reasons": { "type": "array", "items": { "type": "string" } }, "stability": { "type": ["object", "null"] } } },
+    "comparison": { "type": ["object", "null"] },
+    "failure": { "type": ["string", "null"] },
+    "artifactPaths": { "type": "array", "items": { "type": "string" } }
+  },
+  "additionalProperties": true
+}

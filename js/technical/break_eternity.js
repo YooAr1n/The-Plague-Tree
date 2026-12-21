@@ -286,19 +286,93 @@
     -1, -0.8670016295947213, -0.7373984232432306, -0.6143173985094293, -0.49973884395492807, -0.394584953527678, -0.2989649949848695, -0.21245647317021688, -0.13434688362382652, -0.0638072667348083, 0], [
     // Base 10
     -1, -0.8641642839543857, -0.732534623168535, -0.6083127477059322, -0.4934049257184696, -0.3885773075899922, -0.29376029055315767, -0.2083678561173622, -0.13155653399373268, -0.062401588652553186, 0]];
+    // A synchronous numeric formula reserves a stack frame. Operands remain
+    // immutable. Only internal arithmetic destinations use the free registers.
+    // A nested calculation starts above the caller's live intermediates.
+    const registers = [];
+    const temporary = new WeakSet();
+    let cursor = 0, pooling = false;
+    function resultRegister() {
+      if (!pooling) return new Decimal();
+      const i = cursor++;
+      if (i < registers.length) return registers[i];
+      const value = new Decimal();
+      temporary.add(value);
+      registers.push(value);
+      return value;
+    }
+
+    // Cache and return boundaries accept scalars or flat tuples. Never change
+    // the input tuple, which may be another getter's cached result.
+    function ownedResult(value) {
+      if (!pooling) return value;
+      if (temporary.has(value)) return new Decimal().fromDecimal(value);
+      if (Array.isArray(value)) {
+        let out = value;
+        for (let i = 0; i < value.length; i++) {
+          if (!temporary.has(value[i])) continue;
+          if (out === value) out = value.slice();
+          out[i] = new Decimal().fromDecimal(value[i]);
+        }
+        return out;
+      }
+      return value;
+    }
+
+    // A getter is allowed to publish arbitrary objects. Suspend the calling
+    // frame during cache fills without releasing its live registers.
+    function readLazy(lazy) {
+      if (!pooling) return lazy._getValue();
+      pooling = false;
+      try { return lazy._getValue(); }
+      finally { pooling = true; }
+    }
+
+    // Only for synchronous arithmetic with no side effects. Do not wrap
+    // actions, arbitrary callbacks or functions returning object graphs.
+    const numericBodies = new WeakMap();
+    function formula(compute, cacheOutput = false) {
+      let last;
+      const wrapped = function (a, b, c) {
+        const saved = cursor, active = pooling;
+        pooling = true;
+        try {
+          let value;
+          switch (arguments.length) {
+            case 0: value = compute.call(this); break;
+            case 1: value = compute.call(this, a); break;
+            case 2: value = compute.call(this, a, b); break;
+            case 3: value = compute.call(this, a, b, c); break;
+            default: value = compute.apply(this, arguments);
+          }
+          // A Lazy may keep its previous immutable result when every component
+          // is identical. Compare signed zeros too. Never recycle a published object.
+          if (!cacheOutput || !temporary.has(value)) return ownedResult(value);
+          if (last && Object.is(last.sign, value.sign) && Object.is(last.layer, value.layer)
+              && Object.is(last.mag, value.mag)) return last;
+          return last = new Decimal().fromDecimal(value);
+        } finally {
+          cursor = saved;
+          pooling = active;
+        }
+      };
+      numericBodies.set(wrapped, compute);
+      return wrapped;
+    }
+
     var D = function D(value) {
       if (value instanceof Decimal) return value;
       return Decimal.fromValue_noAlloc(value);
     };
     var FC = function FC(sign, layer, mag) {
-      var d = new Decimal();
+      var d = resultRegister();
       d.sign = sign;
       d.layer = layer;
       d.mag = mag;
       return d.normalize();
     };
     var FC_NN = function FC_NN(sign, layer, mag) {
-      var d = new Decimal();
+      var d = resultRegister();
       d.sign = sign;
       d.layer = layer;
       d.mag = mag;
@@ -306,16 +380,129 @@
     };
     // Same as Decimal.fromNumber(v), but skips normalize() for the ordinary case
     // (a finite number that is neither tiny nor huge, i.e. plain layer 0).
-    var mkNum = function mkNum(v) {
+    var mkNum = function mkNum(v, out) {
       var av = v < 0 ? -v : v;
       if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT) {
-        var d = new Decimal();
+        var d = out || resultRegister();
+        d.layer = 0;
         d.sign = v < 0 ? -1 : 1;
         d.mag = av;
         return d;
       }
-      return new Decimal().fromNumber(v);
+      return (out || resultRegister()).fromNumber(v);
     };
+    // Only the destination is writable. Read both operands before writing (out may alias a).
+    function multiplyInto(out, a, value) {
+      let b;
+      if (value instanceof Decimal) {
+        b = value;
+      } else if (typeof value === "number") {
+        if (value === 0) return out.fromComponents_noNormalize(0, 0, 0);
+        const av = value < 0 ? -value : value;
+        if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT && a.layer === 0 && a.sign !== 0) {
+          // plain number * plain number, no temporary Decimal for the operand
+          const prod = a.mag * av;
+          const rs = a.sign * (value < 0 ? -1 : 1);
+          if (prod < Infinity && prod >= 0.1) return mkNum(rs * prod, out);
+          return out.fromComponents(rs, 1, Math.log10(a.mag) + Math.log10(av));
+        }
+        if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT && a.sign !== 0 &&
+            a.layer >= 1 && Number.isFinite(a.layer) && Number.isFinite(a.mag)) {
+          const sign = a.sign * (value < 0 ? -1 : 1);
+          if (a.layer >= 2) return out.fromComponents(sign, a.layer, a.mag);
+          return out.fromComponents(sign, 1, a.mag + Math.log10(av));
+        }
+        b = Decimal.fromNumber(value);
+      } else {
+        b = D(value);
+      }
+
+      // cache primitives once
+      const aSign = a.sign, bSign = b.sign;
+      const aLayer = a.layer, bLayer = b.layer;
+      const aMag = a.mag, bMag = b.mag;
+      const resultSign = aSign * bSign;
+
+      // 1) exact zeros (very common)
+      if (aSign === 0 || bSign === 0) return out.fromComponents_noNormalize(0, 0, 0);
+
+      // 2) both layer 0 (extremely common): fast JS multiply, promote only when needed
+      if (aLayer === 0 && bLayer === 0) {
+        const prod = aMag * bMag;
+        if (Number.isFinite(prod) && Math.abs(prod) >= 0.1) {
+          return mkNum(resultSign * prod, out);
+        }
+        // promote to log-layer safely
+        return out.fromComponents(resultSign, 1, Math.log10(aMag) + Math.log10(bMag));
+      }
+
+      // OPTIONAL SAFETY: only enabled in SAFE_MUL mode
+      if (Decimal.SAFE_MUL) {
+        if (!Number.isFinite(aLayer) || !Number.isFinite(bLayer)) {
+          return out.fromDecimal(aLayer === 0 ? a : b);
+        }
+
+        const aIsInf = (aLayer === Infinity || aMag === Infinity || aMag === -Infinity);
+        const bIsInf = (bLayer === Infinity || bMag === Infinity || bMag === -Infinity);
+        if (aIsInf || bIsInf) {
+          if ((aIsInf && bSign === 0) || (bIsInf && aSign === 0)) return out.fromDecimal(Decimal.dNaN);
+          return (resultSign < 0) ? out.fromDecimal(Decimal.dNegInf) : out.fromDecimal(Decimal.dInf);
+        }
+      } else {
+        if (!Number.isFinite(aLayer) || !Number.isFinite(bLayer)) {
+          return out.fromDecimal(aLayer === 0 ? a : b);
+        }
+      }
+
+      // --- choose larger/smaller by layer then magnitude ---
+      const aLarger = (aLayer > bLayer) || (aLayer === bLayer && Math.abs(aMag) >= Math.abs(bMag));
+      const large = aLarger ? a : b;
+      const small = aLarger ? b : a;
+      const largeLayer = large.layer, smallLayer = small.layer;
+      const largeMag = large.mag, smallMag = small.mag;
+      const largeSign = large.sign, smallSign = small.sign;
+      const sign = largeSign * smallSign;
+
+      // dominated-case: large overwhelms small
+      if (largeLayer >= 3 || largeLayer - smallLayer >= 2) {
+        return out.fromComponents(sign, largeLayer, largeMag);
+      }
+
+      // layer1 * layer0 => add log10(small.mag)
+      if (largeLayer === 1 && smallLayer === 0) {
+        return out.fromComponents(sign, 1, largeMag + Math.log10(smallMag));
+      }
+
+      // layer1 * layer1 => add mags
+      if (largeLayer === 1 && smallLayer === 1) {
+        return out.fromComponents(sign, 1, largeMag + smallMag);
+      }
+
+      // layer2 combined cases => reduce & re-elevate (rare)
+      if (largeLayer === 2 && (smallLayer === 1 || smallLayer === 2)) {
+        const left = mulLeft.fromComponents_noNormalize(Math.sign(largeMag), largeLayer - 1, Math.abs(largeMag));
+        const right = mulRight.fromComponents_noNormalize(Math.sign(smallMag), smallLayer - 1, Math.abs(smallMag));
+        const summed = left.add(right);
+        return out.fromComponents(sign, summed.layer + 1, summed.sign * summed.mag);
+      }
+
+      // If we reach here, it's an unexpected combo — fall back to the old behavior of raising to show bugs.
+      throw new Error("Bad arguments to mul: " + a + ", " + value);
+    }
+
+    function absLogInto(out, a) {
+      if (a.sign === 0) return out.fromDecimal(Decimal.dNaN);
+      return a.layer > 0
+        ? out.fromComponents(Math.sign(a.mag), a.layer - 1, Math.abs(a.mag))
+        : out.fromComponents(1, 0, Math.log10(a.mag));
+    }
+
+    // pow10 always returns a fresh result. No caller can retain this temporary.
+    function powerMagnitude(a, b) {
+      absLogInto(powerScratch, a);
+      return multiplyInto(powerScratch, powerScratch, b).pow10();
+    }
+
     // pow() for a positive layer-0 base (!= 1) and a nonzero layer-0 exponent (!= 1),
     // using exactly the same arithmetic as the general path (10^(log10(a) * b)) but without
     // the three temporary Decimals. Returns undefined when the general path has to be used.
@@ -471,6 +658,11 @@
      * The value of the Decimal is sign * 10^10^10...^mag, with (layer) 10s. If the layer is not 0, then negative mag means it's the reciprocal of the corresponding number with positive mag.
      */
     var Decimal = /*#__PURE__*/function () {
+      Object.defineProperty(Decimal, "_readLazy", { value: readLazy });
+      Object.defineProperty(Decimal, "_owned", { value: ownedResult });
+      Object.defineProperty(Decimal, "_numericBody", { value: fn => numericBodies.get(fn) });
+      Object.defineProperty(Decimal, "_formula", { value: formula });
+      Object.defineProperty(Decimal, "_mulInto", { value: multiplyInto });
       Decimal.SAFE_MUL = typeof Decimal.SAFE_MUL === "boolean" ? Decimal.SAFE_MUL : true;
       function Decimal(value) {
         // same guard as _classCallCheck (throws when called without `new`), but far cheaper
@@ -1307,7 +1499,7 @@
           if (this.layer === 0) {
             return FC(this.sign, 0, Math.round(this.mag));
           }
-          return new Decimal(this);
+          return resultRegister().fromDecimal(this);
         }
         /**
          * "Rounds" the Decimal it's called on to the nearest integer that's less than or equal to it.
@@ -1322,7 +1514,7 @@
           if (this.layer === 0) {
             return FC(this.sign, 0, Math.floor(this.mag));
           }
-          return new Decimal(this);
+          return resultRegister().fromDecimal(this);
         }
         /**
          * "Rounds" the Decimal it's called on to the nearest integer that's greater than or equal to it.
@@ -1338,7 +1530,7 @@
           if (this.layer === 0) {
             return FC(this.sign, 0, Math.ceil(this.mag));
           }
-          return new Decimal(this);
+          return resultRegister().fromDecimal(this);
         }
         /**
          * Extracts the integer part of the Decimal and returns it. Behaves like floor on positive numbers, but behaves like ceiling on negative numbers.
@@ -1352,7 +1544,7 @@
           if (this.layer === 0) {
             return FC(this.sign, 0, Math.trunc(this.mag));
           }
-          return new Decimal(this);
+          return resultRegister().fromDecimal(this);
         }
         /**
          * Addition: returns the sum of 'this' and 'value'.
@@ -1391,16 +1583,16 @@
 
           // 1) Infinity vs -Infinity -> NaN
           if ((aLayer === Infinity && bLayer === -Infinity) || (aLayer === -Infinity && bLayer === Infinity)) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           }
 
           // 2) Non-finite layer handling (preserve earlier behavior: copy)
-          if (!Number.isFinite(aLayer)) return new Decimal(a);
-          if (!Number.isFinite(bLayer)) return new Decimal(b !== undefined ? b : Decimal.fromNumber(value));
+          if (!Number.isFinite(aLayer)) return resultRegister().fromDecimal(a);
+          if (!Number.isFinite(bLayer)) return resultRegister().fromDecimal(b !== undefined ? b : Decimal.fromNumber(value));
 
           // 3) Zero shortcuts (keep semantics consistent with original — return copy)
-          if (aSign === 0) return new Decimal(b !== undefined ? b : Decimal.fromNumber(value));
-          if (bSign === 0) return new Decimal(a);
+          if (aSign === 0) return resultRegister().fromDecimal(b !== undefined ? b : Decimal.fromNumber(value));
+          if (bSign === 0) return resultRegister().fromDecimal(a);
 
           // 4) Exact cancellation -> zero
           if (aSign === -bSign && aLayer === bLayer && aMag === bMag) {
@@ -1411,7 +1603,13 @@
           // Match maxabs's signed-layer ordering and copy semantics without
           // allocating a Decimal just to compare the small operand.
           if (b === undefined && aLayer >= 2 && Number.isFinite(aMag)) {
-            return aMag > 0 ? new Decimal(a) : FC_NN(bSign, bLayer, bMag);
+            return aMag > 0 ? resultRegister().fromDecimal(a) : FC_NN(bSign, bLayer, bMag);
+          }
+          if (b === undefined && aLayer === 1 && aMag >= 18 && Number.isFinite(aMag)) {
+            // log10(bMag) < 16. For closer operands retain the strict significance cutoff.
+            if (aMag > MAX_SIGNIFICANT_DIGITS + 16 || aMag - Math.log10(bMag) > MAX_SIGNIFICANT_DIGITS) {
+              return resultRegister().fromDecimal(a);
+            }
           }
 
           // from here on the general code needs a real Decimal for the second operand
@@ -1529,102 +1727,7 @@
 
 key: "mul",
 value: function mul(value) {
-  const a = this;
-  let b;
-  if (value instanceof Decimal) {
-    b = value;
-  } else if (typeof value === "number") {
-    if (value === 0) return FC_NN(0, 0, 0);
-    const av = value < 0 ? -value : value;
-    if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT && a.layer === 0 && a.sign !== 0) {
-      // plain number * plain number, no temporary Decimal for the operand
-      const prod = a.mag * av;
-      const rs = a.sign * (value < 0 ? -1 : 1);
-      if (prod < Infinity && prod >= 0.1) return mkNum(rs * prod);
-      return FC(rs, 1, Math.log10(a.mag) + Math.log10(av));
-    }
-    if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT && a.sign !== 0 &&
-        a.layer >= 1 && Number.isFinite(a.layer) && Number.isFinite(a.mag)) {
-      const sign = a.sign * (value < 0 ? -1 : 1);
-      if (a.layer >= 2) return FC(sign, a.layer, a.mag);
-      return FC(sign, 1, a.mag + Math.log10(av));
-    }
-    b = Decimal.fromNumber(value);
-  } else {
-    b = D(value);
-  }
-
-  // cache primitives once
-  const aSign = a.sign, bSign = b.sign;
-  const aLayer = a.layer, bLayer = b.layer;
-  const aMag = a.mag, bMag = b.mag;
-  const resultSign = aSign * bSign;
-
-  // 1) exact zeros (very common)
-  if (aSign === 0 || bSign === 0) return FC_NN(0, 0, 0);
-
-  // 2) both layer 0 (extremely common): fast JS multiply, promote only when needed
-  if (aLayer === 0 && bLayer === 0) {
-    const prod = aMag * bMag;
-    if (Number.isFinite(prod) && Math.abs(prod) >= 0.1) {
-      return mkNum(resultSign * prod);
-    }
-    // promote to log-layer safely
-    return FC(resultSign, 1, Math.log10(aMag) + Math.log10(bMag));
-  }
-
-  // OPTIONAL SAFETY: only enabled in SAFE_MUL mode
-  if (Decimal.SAFE_MUL) {
-    if (!Number.isFinite(aLayer) || !Number.isFinite(bLayer)) {
-      return new Decimal(aLayer === 0 ? a : b);
-    }
-
-    const aIsInf = (aLayer === Infinity || aMag === Infinity || aMag === -Infinity);
-    const bIsInf = (bLayer === Infinity || bMag === Infinity || bMag === -Infinity);
-    if (aIsInf || bIsInf) {
-      if ((aIsInf && bSign === 0) || (bIsInf && aSign === 0)) return new Decimal(Decimal.dNaN);
-      return (resultSign < 0) ? new Decimal(Decimal.dNegInf) : new Decimal(Decimal.dInf);
-    }
-  } else {
-    if (!Number.isFinite(aLayer) || !Number.isFinite(bLayer)) {
-      return new Decimal(aLayer === 0 ? a : b);
-    }
-  }
-
-  // --- choose larger/smaller by layer then magnitude ---
-  const aLarger = (aLayer > bLayer) || (aLayer === bLayer && Math.abs(aMag) >= Math.abs(bMag));
-  const large = aLarger ? a : b;
-  const small = aLarger ? b : a;
-  const largeLayer = large.layer, smallLayer = small.layer;
-  const largeMag = large.mag, smallMag = small.mag;
-  const largeSign = large.sign, smallSign = small.sign;
-  const sign = largeSign * smallSign;
-
-  // dominated-case: large overwhelms small
-  if (largeLayer >= 3 || largeLayer - smallLayer >= 2) {
-    return FC(sign, largeLayer, largeMag);
-  }
-
-  // layer1 * layer0 => add log10(small.mag)
-  if (largeLayer === 1 && smallLayer === 0) {
-    return FC(sign, 1, largeMag + Math.log10(smallMag));
-  }
-
-  // layer1 * layer1 => add mags
-  if (largeLayer === 1 && smallLayer === 1) {
-    return FC(sign, 1, largeMag + smallMag);
-  }
-
-  // layer2 combined cases => reduce & re-elevate (rare)
-  if (largeLayer === 2 && (smallLayer === 1 || smallLayer === 2)) {
-    const left  = FC_NN(Math.sign(largeMag), largeLayer - 1, Math.abs(largeMag));
-    const right = FC_NN(Math.sign(smallMag), smallLayer - 1, Math.abs(smallMag));
-    const summed = left.add(right);
-    return FC(sign, summed.layer + 1, summed.sign * summed.mag);
-  }
-
-  // If we reach here, it's an unexpected combo — fall back to the old behavior of raising to show bugs.
-  throw new Error("Bad arguments to mul: " + this + ", " + value);
+  return multiplyInto(resultRegister(), this, value);
 }
 
         /**
@@ -1717,7 +1820,7 @@ value: function mul(value) {
         key: "recip",
         value: function recip() {
           if (this.mag === 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           } else if (this.mag === Number.POSITIVE_INFINITY) {
             return FC_NN(0, 0, 0);
           } else if (this.layer === 0) {
@@ -1773,7 +1876,7 @@ value: function mul(value) {
           }
           if (decimal.sub(this).eq(decimal)) {
             //this is too small to register to decimal
-            return new Decimal(this);
+            return resultRegister().fromDecimal(this);
           }
           if (this.sign == -1) return this.abs().mod(decimal).neg();
           return this.sub(this.div(decimal).floor().mul(decimal));
@@ -1813,7 +1916,8 @@ value: function mul(value) {
             bs = value.sign; bl = value.layer; bm = value.mag;
           } else if (typeof value === "number") {
             var av = value < 0 ? -value : value;
-            if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT) {
+            if (value === 0) { bs = bl = bm = 0; }
+            else if (av >= FIRST_NEG_LAYER && av < EXP_LIMIT) {
               bs = value < 0 ? -1 : 1; bl = 0; bm = av;
             } else {
               var d = Decimal.fromNumber(value);
@@ -1927,6 +2031,7 @@ value: function mul(value) {
               return this.layer === 0 && this.mag === av && this.sign === (value < 0 ? -1 : 1);
             }
           }
+          if (value === 0) return this.sign === 0 && this.layer === 0 && this.mag === 0;
           var decimal = D(value);
           return this.sign === decimal.sign && this.layer === decimal.layer && this.mag === decimal.mag;
         }
@@ -1992,9 +2097,9 @@ value: function mul(value) {
       }, {
         key: "max",
         value: function max(value) {
-          if (typeof value === "number") return this.lt(value) ? Decimal.fromNumber(value) : new Decimal(this);
+          if (typeof value === "number") return this.lt(value) ? Decimal.fromNumber(value) : resultRegister().fromDecimal(this);
           var decimal = D(value);
-          return this.lt(decimal) ? new Decimal(decimal) : new Decimal(this);
+          return this.lt(decimal) ? resultRegister().fromDecimal(decimal) : resultRegister().fromDecimal(this);
         }
         /**
          * Returns whichever of 'this' and 'value' is lower.
@@ -2002,9 +2107,9 @@ value: function mul(value) {
       }, {
         key: "min",
         value: function min(value) {
-          if (typeof value === "number") return this.gt(value) ? Decimal.fromNumber(value) : new Decimal(this);
+          if (typeof value === "number") return this.gt(value) ? Decimal.fromNumber(value) : resultRegister().fromDecimal(this);
           var decimal = D(value);
-          return this.gt(decimal) ? new Decimal(decimal) : new Decimal(this);
+          return this.gt(decimal) ? resultRegister().fromDecimal(decimal) : resultRegister().fromDecimal(this);
         }
         /**
          * Returns whichever of 'this' and 'value' has a larger absolute value.
@@ -2013,7 +2118,7 @@ value: function mul(value) {
         key: "maxabs",
         value: function maxabs(value) {
           var decimal = D(value);
-          return this.cmpabs(decimal) < 0 ? new Decimal(decimal) : new Decimal(this);
+          return this.cmpabs(decimal) < 0 ? resultRegister().fromDecimal(decimal) : resultRegister().fromDecimal(this);
         }
         /**
          * Returns whichever of 'this' and 'value' has a smaller absolute value.
@@ -2022,7 +2127,7 @@ value: function mul(value) {
         key: "minabs",
         value: function minabs(value) {
           var decimal = D(value);
-          return this.cmpabs(decimal) > 0 ? new Decimal(decimal) : new Decimal(this);
+          return this.cmpabs(decimal) > 0 ? resultRegister().fromDecimal(decimal) : resultRegister().fromDecimal(this);
         }
         /**
          * A combination of minimum and maximum: the value returned by clamp is normally 'this', but it won't go below 'min' and it won't go above 'max'.
@@ -2207,22 +2312,7 @@ value: function mul(value) {
       }, {
         key: "absLog10",
         value: function absLog10() {
-            const sign = this.sign;
-            const layer = this.layer;
-            const mag = this.mag;
-
-            // Early return if the value is zero
-            if (sign === 0) {
-                return new Decimal(Decimal.dNaN); // Return NaN for zero values
-            }
-
-            // For layer > 0, calculate abs log10 differently
-            if (layer > 0) {
-                return FC(Math.sign(mag), layer - 1, Math.abs(mag)); // Adjust layer and magnitude
-            }
-
-            // For layer <= 0, normal log10 of magnitude
-            return FC(1, 0, Math.log10(mag)); // Base 10 log of the magnitude
+          return absLogInto(resultRegister(), this);
         }
         /**
          * Base-10 logarithm: returns the Decimal X such that 10^X = 'this'.
@@ -2232,7 +2322,7 @@ value: function mul(value) {
         key: "log10",
         value: function log10() {
           if (this.sign <= 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           } else if (this.layer > 0) {
             return FC(Math.sign(this.mag), this.layer - 1, Math.abs(this.mag));
           } else {
@@ -2247,13 +2337,13 @@ value: function mul(value) {
         value: function log(base) {
           base = D(base);
           if (this.sign <= 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           }
           if (base.sign <= 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           }
           if (base.sign === 1 && base.layer === 0 && base.mag === 1) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           } else if (this.layer === 0 && base.layer === 0) {
             return FC(this.sign, 0, Math.log(this.mag) / Math.log(base.mag));
           }
@@ -2266,7 +2356,7 @@ value: function mul(value) {
         key: "log2",
         value: function log2() {
           if (this.sign <= 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           } else if (this.layer === 0) {
             return FC(this.sign, 0, Math.log2(this.mag));
           } else if (this.layer === 1) {
@@ -2284,7 +2374,7 @@ value: function mul(value) {
         key: "ln",
         value: function ln() {
           if (this.sign <= 0) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           } else if (this.layer === 0) {
             return FC(this.sign, 0, Math.log(this.mag));
           } else if (this.layer === 1) {
@@ -2349,7 +2439,7 @@ value: function mul(value) {
           // handle base == -1 quickly: (-1)^n = ±1 for integers, NaN otherwise
           if (a.sign === -1 && a.layer === 0 && a.mag === 1) {
             const bFloor = b.floor();
-            if (!bFloor.eq(b)) return new Decimal(Decimal.dNaN);
+            if (!bFloor.eq(b)) return resultRegister().fromDecimal(Decimal.dNaN);
             // parity: use mod if present
             let isOdd;
             const absB = bFloor.abs();
@@ -2367,7 +2457,7 @@ value: function mul(value) {
             const bFloor = b.floor();
             if (!bFloor.eq(b)) {
               // non-integer exponent for negative base -> NaN (preserve prior behavior)
-              return new Decimal(Decimal.dNaN);
+              return resultRegister().fromDecimal(Decimal.dNaN);
             }
 
             // parity test (abs(b) may be huge; prefer Decimal.mod when available)
@@ -2381,9 +2471,7 @@ value: function mul(value) {
             }
 
             // compute |a|^b then apply parity sign
-            const logA = a.absLog10();      // absolute log10 of a
-            const prod = logA.mul(b);       // log10(result)
-            const result = prod.pow10();    // 10^(log10(result))
+            const result = powerMagnitude(a, b);
             return isOdd ? result.neg() : result;
           }
 
@@ -2395,9 +2483,7 @@ value: function mul(value) {
             return FC(1, a.layer, b.sign > 0 ? a.mag : -a.mag);
           }
           // a^b = 10^( log10(a) * b )
-          const logA = a.absLog10();
-          const prod  = logA.mul(b);
-          return prod.pow10();
+          return powerMagnitude(a, b);
         }
         /**
          * Raises 10 to the power of 'this', i.e. (10^'this'). For positive numbers above 1, this is equivalent to adding 1 to layer and normalizing.
@@ -2409,13 +2495,13 @@ value: function mul(value) {
 
           // handle infinities quickly
           if (a.layer === Infinity && a.mag === Infinity) {
-            if (a.sign === 1) return new Decimal(Decimal.dInf);
+            if (a.sign === 1) return resultRegister().fromDecimal(Decimal.dInf);
             if (a.sign === -1) return FC_NN(0, 0, 0);
           }
 
           // invalid layers/mags -> NaN (preserve original semantics)
           if (!Number.isFinite(a.layer) || !Number.isFinite(a.mag)) {
-            return new Decimal(Decimal.dNaN);
+            return resultRegister().fromDecimal(Decimal.dNaN);
           }
 
           //handle layer 0 case - if no precision is lost just use Math.pow, else promote one layer
@@ -3851,7 +3937,7 @@ value: function mul(value) {
       }], [{
         key: "fromComponents",
         value: function fromComponents(sign, layer, mag) {
-          return new Decimal().fromComponents(sign, layer, mag);
+          return resultRegister().fromComponents(sign, layer, mag);
         }
         /**
          * Turns the given components into a Decimal, but not necessarily a valid one (it's only valid if the components would already create a valid Decimal without normalization). Users of this library should not use this function.
@@ -3859,7 +3945,7 @@ value: function mul(value) {
       }, {
         key: "fromComponents_noNormalize",
         value: function fromComponents_noNormalize(sign, layer, mag) {
-          return new Decimal().fromComponents_noNormalize(sign, layer, mag);
+          return resultRegister().fromComponents_noNormalize(sign, layer, mag);
         }
         /**
          * Turns the mantissa and exponent into a valid Decimal with value mantissa * 10^exponent.
@@ -3896,7 +3982,7 @@ value: function mul(value) {
       }, {
         key: "fromNumber_noNormalize",
         value: function fromNumber_noNormalize(value) {
-          return new Decimal().fromNumber_noNormalize(value);
+          return resultRegister().fromNumber_noNormalize(value);
         }
         /**
          * Converts a string into a Decimal.
@@ -5514,6 +5600,9 @@ value: function mul(value) {
      * Represents the smallest non-zero value a Decimal can represent. Approximately 1 / (10^^(1.79 * 10^308)).
      */
     Decimal.dLayerMin = FC(1, Number.MAX_VALUE, -(EXP_LIMIT - 1));
+    // Layer-2 multiplication consumes the sum immediately, even when add returns an input.
+    const mulLeft = new Decimal(), mulRight = new Decimal();
+    const powerScratch = new Decimal();
     Decimal.fromStringCache = new LRUCache(DEFAULT_FROM_STRING_CACHE_SIZE);
     // return Decimal;
     // Optimise Decimal aliases.

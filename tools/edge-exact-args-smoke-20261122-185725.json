@@ -1,0 +1,20 @@
+{
+  "pid": 28252,
+  "startProcessPidExited": false,
+  "process": {
+    "ProcessId": 28252,
+    "ParentProcessId": 1392,
+    "ExecutablePath": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "CommandLine": "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --remote-debugging-port=63273 --user-data-dir=\"C:\\Users\\user\\AppData\\Local\\Temp\\pt-edge-exact-98068538075e4db990e50b68cf581f91\\browser_profile\" --no-first-run --no-default-browser-check --disable-background-timer-throttling --start-maximized"
+  },
+  "processQueryError": null,
+  "port": 63273,
+  "profile": "C:\\Users\\user\\AppData\\Local\\Temp\\pt-edge-exact-98068538075e4db990e50b68cf581f91\\browser_profile",
+  "arguments": "--remote-debugging-port=63273 --user-data-dir=\"C:\\Users\\user\\AppData\\Local\\Temp\\pt-edge-exact-98068538075e4db990e50b68cf581f91\\browser_profile\" --no-first-run --no-default-browser-check --disable-background-timer-throttling --start-maximized",
+  "devtoolsReady": true,
+  "browser": "Edg/158.0.4370.33",
+  "wsPresent": true,
+  "lastHttpError": null,
+  "stdout": null,
+  "stderr": "\r\nDevTools listening on ws://127.0.0.1:63273/devtools/browser/57bac2f7-28ec-457c-8234-93d01bf3dd50\r\n"
+}

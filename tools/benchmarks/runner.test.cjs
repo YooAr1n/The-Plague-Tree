@@ -1,0 +1,13 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'../..');
+const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'workloads.json'),'utf8'));
+const schema=JSON.parse(fs.readFileSync(path.join(__dirname,'result.schema.json'),'utf8'));
+test('manifest defines all five self-contained workload IDs and both profiles',()=>{assert.deepEqual(Object.keys(manifest.workloads).sort(),['diagnostic','fresh','late-game','sustained','ui-interaction']);assert.deepEqual(Object.keys(manifest.environmentProfiles).sort(),['concurrent-mir4','isolated']);});
+test('late fixture lock matches current bytes and expected SHA-256',()=>{const h=require('./metrics.cjs').sha256(fs.readFileSync(path.join(root,'tools','PlagueTree-LateGame-Fixture.json'))).toUpperCase();assert.equal(h,manifest.workloads['late-game'].fixtureSha256);});
+test('versioned schema requires raw evidence, environment profile, host telemetry and validity',()=>{assert.equal(schema.properties.schema.const,1);for(const k of ['environmentProfile','environmentFingerprint','rawProfilerResult','hostTelemetry','validation'])assert(schema.required.includes(k));});
+test('profiling cleanup is scoped to tracked disposable browser process IDs; no MIR4 termination',()=>{const ps=fs.readFileSync(path.join(root,'tools','Profile-PlagueTree.ps1'),'utf8');assert.match(ps,/Stop-TrackedBrowserProcesses\s+\$observedBrowserIds/);assert.match(ps,/taskkill\.exe.*\/PID.*\/T.*\/F/);assert.doesNotMatch(ps,/Stop-Process.*mir4/i);assert.doesNotMatch(ps,/Get-Process.*mir4.*Kill/i);});
+test('runner has separate profile selection and never auto-starts campaigns from validate',()=>{const source=fs.readFileSync(path.join(__dirname,'bench.cjs'),'utf8');assert.match(source,/--profile isolated or --profile concurrent-mir4/);assert.match(source,/if\(command==='validate'\)/);assert.doesNotMatch(source,/if\(command==='validate'\)[\s\S]{0,1000}campaign\(/);});

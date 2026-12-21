@@ -74,6 +74,11 @@
 
   const FORMAT_CACHE_LIMIT = 4096;
   const formatCache = new Map();
+  // Direct-mapped front cache. Hash collisions only evict a slot; compare
+  // all components before returning text, even for mutable Decimals.
+  const scientificCache = new Array(512);
+  const magnitude = new Float64Array(1);
+  const words = new Uint32Array(magnitude.buffer);
 
   function decimalCacheKey(x) {
     if (isDecimalLike(x)) return `${x.sign}|${x.layer}|${x.mag}`;
@@ -207,7 +212,22 @@
       return "NaN";
     }
 
-    const key = `${notation}|${precision}|${small ? 1 : 0}|${decimalCacheKey(dec)}`;
+    if (notation === "Scientific" && decimalIn instanceof Decimal && typeof precision === "number") {
+      const { sign, layer, mag } = dec;
+      magnitude[0] = mag;
+      const hash = words[0] ^ words[1] ^ (layer * 31 + sign * 17 + precision * 7 + small);
+      const index = Math.imul(hash, 0x9e3779b1) >>> 23;
+      const hit = scientificCache[index];
+      if (hit && Object.is(hit.mag, mag) && Object.is(hit.layer, layer) &&
+          Object.is(hit.sign, sign) && hit.precision === precision && hit.small === small) return hit.text;
+      const text = !small && dec.abs().lt(0.0001) ? regularFormat(dec, precision) : formatSciEng(dec, precision, notation);
+      scientificCache[index] = { sign, layer, mag, precision, small, text };
+      return text;
+    }
+
+    const custom = notation === "Custom" ? CustomNotation.read(options.customAlphabet) : null;
+    const key = `${notation}|${precision}|${small ? 1 : 0}|${decimalCacheKey(dec)}` +
+      (custom ? "|" + CustomNotation.revision : "");
     const cached = cacheGet(formatCache, key);
     if (cached !== undefined) return cached;
 
@@ -221,6 +241,7 @@
     else if (notation === "Standard") out = formatStandard(dec, precision, "short");
     else if (notation === "Standard (Long Scale)") out = formatStandard(dec, precision, "long");
     else if (notation === "Letters") out = formatLetters(dec, precision, letters);
+    else if (custom) out = formatLetters(dec, precision, custom.config);
     else if (notation === "Cancer") out = formatLetters(dec, precision, emoji);
     else out = formatSciEng(dec, precision, "Scientific"); // unknown notation -> Scientific
     return cacheSet(formatCache, key, out);
@@ -374,7 +395,7 @@
     return arr;
   }
 
-  function bijectiveLetters(nInput, alphaInput) {
+  function bijectiveLetters(nInput, alphaInput, separator = "") {
     if (nInput == null) return "";
     let n = typeof nInput === "number" ? nInput : Number(nInput);
     if (!Number.isFinite(n) || n <= 0) return "";
@@ -404,7 +425,7 @@
       n = Math.floor(n / base);
     }
 
-    return out.slice(writeIndex).join("");
+    return out.slice(writeIndex).join(separator);
   }
 
   window.bijectiveLetters = bijectiveLetters;
@@ -445,6 +466,46 @@
     return numD.sub(1).mul(baseD.sub(1)).add(baseD).log(baseD)
   }
 
+  // Exact first eight-symbol index for a validated base (2..128). Avoid
+  // rounding a promotion boundary by passing through a logarithm.
+  function promotionIndex(base) {
+    let index = 1;
+    for (let i = 0; i < LETTERS_MAX; i++) index = index * base + 1;
+    return index;
+  }
+
+  function customSuffix(dec, precision, { tier1, tier2, tier3, separator1, separator2 }) {
+    const small = dec.lt(1);
+    const value = small ? dec.recip() : dec;
+    const limit = promotionIndex(tier1.length);
+    // YooA promotion removes two Decimal layers per step above layer 5.
+    // Only evaluate the boundary-sensitive tail, even for extreme towers.
+    const skip = Math.max(0, Math.floor((value.layer - 4) / 2));
+    const tail = skip ? Decimal.fromComponents(1, 4 + value.layer % 2, value.mag) : value;
+    let upper = new Decimal(skip);
+    let [mag, index] = scientifify(tail, LETTER_BASE);
+    if (small && !skip && index.lt(limit)) {
+      [mag, index] = scientifify(dec, LETTER_BASE);
+      index = index.neg();
+    }
+    let text;
+    for (;;) {
+      text = mag.toStringWithDecimalPlaces(precision);
+      if (Number(text) === LETTER_BASE) {
+        text = dOne.toStringWithDecimalPlaces(precision);
+        index = index.add(1);
+      }
+      if (!index.gte(limit)) break;
+      [mag, index] = scientifify(getBijectiveLength(index, tier1.length), LETTER_BASE);
+      upper = upper.add(1);
+    }
+    const join = small ? "/" : " ";
+    if (upper.gte(promotionIndex(tier2.length)))
+      return getBijectiveLength(upper, tier2.length).toStringWithDecimalPlaces(precision) + join + tier3;
+    return text + join + bijectiveLetters(upper.toNumber(), tier2, separator2) +
+      bijectiveLetters(index.toNumber(), tier1, separator1);
+  }
+
   /* Letters notation: a = 10^3, b = 10^6, ... z, aa, ab, ... (bijective base 26), then uppercase A = number of
      lowercase letters, B = number of A-level letters, etc., and finally @ for the number of uppercase letters. */
   window.formatLetters = function formatLetters(decimalIn, precision = 3, alphabet) {
@@ -464,6 +525,7 @@
       else return localeFixed(n, precision);
     }
 
+    if (alphabet?.tier1) return customSuffix(dec, precision, alphabet);
     const max_letters = LETTERS_MAX;
     const lowercaseAlphabet = String(alphabet ? alphabet[0] : "abcdefghijklmnopqrstuvwxyz");
     const uppercaseAlphabet = String(alphabet ? alphabet[1] : "ABCDEFGHIJKLMNOPQRSTUVWXYZ");

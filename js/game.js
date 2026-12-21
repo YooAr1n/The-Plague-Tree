@@ -356,8 +356,25 @@ VERSION.withoutName = "v" + VERSION.num + (VERSION.pre ? " Pre-Release " + VERSI
 VERSION.withName = VERSION.withoutName + (VERSION.name ? ": " + VERSION.name : "")
 
 
+const autoUpgradeIds = new WeakMap()
 function autobuyUpgrades(layer){
-	if (!tmp[layer].upgrades) return
+	const table = tmp[layer].upgrades
+	if (!table) return
+	let ids = autoUpgradeIds.get(table)
+	if (!ids) {
+		ids = Object.keys(table).filter(id => isPlainObject(table[id]))
+		autoUpgradeIds.set(table, ids)
+	}
+	const upgrades = player[layer].upgrades
+	if (upgrades.length === ids.length) {
+		// Match buyUpg's exact string IDs even for duplicate or legacy saves.
+		const owned = ownedEntryFor(_upgradeSets, layer, upgrades)
+		if (owned.checkedIds !== ids) {
+			owned.allBought = ids.every(id => owned.set.has(id))
+			owned.checkedIds = ids
+		}
+		if (owned.allBought) return
+	}
 	for (const id in tmp[layer].upgrades)
 		if (isPlainObject(tmp[layer].upgrades[id]) && (layers[layer].upgrades[id].canAfford === undefined || layers[layer].upgrades[id].canAfford() === true))
 			buyUpg(layer, id) 
@@ -531,12 +548,12 @@ function tick() {
 	}
 }
 
-// Update rate setting (frames per second), adjustable from the Options tab.
+// Display rate only. The simulation always targets 60 updates per second.
 const MIN_UPDATE_RATE = 10
 const MAX_UPDATE_RATE = 60
 
-function getUpdateRate() {
-	let rate = Number(typeof options !== "undefined" && options ? options.updateRate : NaN)
+function getUpdateRate(settings = typeof options !== "undefined" && options) {
+	let rate = Number(settings?.updateRate)
 	if (!isFinite(rate)) rate = MAX_UPDATE_RATE
 	return Math.min(MAX_UPDATE_RATE, Math.max(MIN_UPDATE_RATE, rate))
 }
@@ -549,23 +566,26 @@ function setUpdateRate(value) {
 	Vue.set(options, "updateRate", rate)
 }
 
-// Visible tab: tick at the chosen update rate, aligned to display frames.
+// Visible tab: run the simulation independently of presentation.
 // Retain fractional frame time so high-refresh displays do not run below the target rate.
 var lastFrameStamp = 0
 var updateAccumulator = 0
+// Installed only when Vue shares the main-thread simulation's reactive state.
+var runDisplayTick
 function frameLoop(stamp) {
 	requestAnimationFrame(frameLoop)
 	if (document.hidden) return
 	updateAccumulator += Math.max(0, stamp - lastFrameStamp)
 	lastFrameStamp = stamp
-	const interval = 1000 / getUpdateRate()
+	const interval = 1000 / MAX_UPDATE_RATE
 	// 1 ms tolerance because frame timestamps jitter slightly
 	if (updateAccumulator >= interval - 1) {
 		// Keep only fractional remainder; missed whole intervals still produce at most one tick per frame.
 		updateAccumulator -= interval
 		if (updateAccumulator < 0) updateAccumulator = 0
 		else if (updateAccumulator >= interval) updateAccumulator %= interval
-		tick()
+		if (runDisplayTick) runDisplayTick()
+		else tick()
 	}
 }
 requestAnimationFrame(frameLoop)

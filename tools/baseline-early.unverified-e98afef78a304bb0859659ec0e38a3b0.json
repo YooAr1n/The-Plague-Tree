@@ -1,0 +1,118 @@
+{
+  "status": "ok",
+  "browser": {
+    "product": "Edg/158.0.4370.33",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+  },
+  "page": {
+    "title": "The Plague Tree",
+    "vueVersion": "2.7.16",
+    "vueBuildResources": [
+      {
+        "name": "https://unpkg.com/vue@2.7.16/dist/vue.min.js",
+        "duration": 143.69999998807907,
+        "transferSize": 0,
+        "encodedBodySize": 0
+      }
+    ],
+    "vueProductionDistribution": true,
+    "rootMounted": true,
+    "canvas": true,
+    "visibleLayerCount": 15,
+    "frameCount": 29,
+    "timePlayed": 0.9900000000000005,
+    "cases": "1",
+    "pointGen": "0",
+    "updateRate": 60,
+    "hidden": false,
+    "localStorageKeys": []
+  },
+  "fixture": "fresh default player; no existing saves accessed",
+  "progressionCheck": {
+    "baselineTimePlayedDelta": 30.02400000000111,
+    "baselinePointsStart": "1",
+    "baselinePointsEnd": "1",
+    "final": {
+      "frameCount": 2423,
+      "timePlayed": 51.053000000001695,
+      "points": "1",
+      "pointGen": "0",
+      "savedKeys": [
+        "The-Plague-Tree-Vorona",
+        "The-Plague-Tree-Vorona_options"
+      ]
+    }
+  },
+  "baseline": {
+    "startUtc": "2026-11-21T08:27:00.826Z",
+    "endUtc": "2026-11-21T08:27:30.841Z",
+    "requestedSeconds": 30,
+    "actualWallSeconds": 30.015,
+    "completedUpdates": 1439,
+    "updatesPerSecond": 47.96666666666667,
+    "timePlayedSeconds": 30.02400000000111,
+    "cdpDelta": {
+      "TaskDuration": 4.28443,
+      "ScriptDuration": 2.014621,
+      "LayoutDuration": 0.26635,
+      "RecalcStyleDuration": 0.337924,
+      "JSHeapUsedSize": {
+        "start": 15622344,
+        "end": 20051640,
+        "delta": 4429296
+      },
+      "Nodes": {
+        "start": 8328,
+        "end": 2294,
+        "delta": -6034
+      },
+      "JSEventListeners": {
+        "start": 31,
+        "end": 22,
+        "delta": -9
+      }
+    },
+    "animationFramePacing": {
+      "frames": 4317,
+      "medianIntervalMs": 7,
+      "p95IntervalMs": 7.099999999998545,
+      "intervalsOver24ms": 0
+    }
+  },
+  "diagnostic": {
+    "seconds": 10,
+    "instrumentationOverheadSeparateFromBaseline": true,
+    "drawTree": {
+      "calls": 20,
+      "ms": 6.000000059604645
+    },
+    "domIdLookupsInDraw": 40,
+    "rectReadsInDraw": 0,
+    "functions": {
+      "format": {
+        "calls": 4920,
+        "ms": 22.399999976158142
+      },
+      "updateTemp": {
+        "calls": 480,
+        "ms": 537.1999998688698
+      },
+      "gameLoop": {
+        "calls": 480,
+        "ms": 42.39999979734421
+      },
+      "vueRender": {
+        "calls": 960,
+        "ms": 37.500000327825546
+      },
+      "vueUpdate": {
+        "calls": 960,
+        "ms": 77.50000002980232
+      }
+    },
+    "activeDraw": false
+  },
+  "exceptions": [],
+  "consoleErrors": [],
+  "failedRequests": []
+}

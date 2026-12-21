@@ -1,7 +1,17 @@
 // ************ Themes ************
-var themes = ["default", "aqua"]
+var themes = ["plague", "default", "aqua"]
 
 var colors = {
+	plague: {
+		1: "#ff4d4d",
+		2: "#b83232",
+		3: "#6e1c1c",
+		color: "#f2e6e6",
+		points: "#ffffff",
+		locked: "#8c3b3b",
+		background: "#140609",
+		background_tooltip: "rgba(28, 5, 8, 0.85)",
+	},
 	default: {
 		1: "#ffffff",//Branch color 1
 		2: "#bfbfbf",//Branch color 2
@@ -25,7 +35,10 @@ var colors = {
 }
 function changeTheme() {
 
-	colors_theme = colors[options.theme || "default"];
+	const theme = getThemeName();
+	// The worker's document shim provides style but no dataset.
+	if (document.body.dataset) document.body.dataset.theme = theme;
+	colors_theme = colors[theme];
 	document.body.style.setProperty('--background', colors_theme["background"]);
 	document.body.style.setProperty('--background_tooltip', colors_theme["background_tooltip"]);
 	document.body.style.setProperty('--color', colors_theme["color"]);
@@ -33,19 +46,12 @@ function changeTheme() {
 	document.body.style.setProperty("--locked", colors_theme["locked"]);
 }
 function getThemeName() {
-	return options.theme? options.theme : "default";
+	return options.theme || "plague";
 }
 
 function switchTheme() {
-	let index = themes.indexOf(options.theme)
-	if (options.theme === null || index >= themes.length-1 || index < 0) {
-		options.theme = themes[0];
-	}
-	else {
-		index ++;
-		options.theme = themes[index];
-		options.theme = themes[1];
-	}
+	const index = themes.indexOf(getThemeName());
+	options.theme = themes[(index + 1) % themes.length];
 	changeTheme();
 	resizeCanvas();
 }

@@ -446,8 +446,7 @@ function adjustPopupTime(diff) {
 
 function run(func, target, args = null) {
 	if (isFunction(func)) {
-		let bound = func.bind(target)
-		return bound(args)
+		return func.call(target, args)
 	}
 	else
 		return func;
@@ -455,11 +454,8 @@ function run(func, target, args = null) {
 
 function gridRun(layer, func, data, id) {
 	if (isFunction(layers[layer].grid[func])) {
-		let bound = layers[layer].grid[func].bind(layers[layer].grid)
-		return bound(data, id)
+		return layers[layer].grid[func].call(layers[layer].grid, data, id)
 	}
 	else
 		return layers[layer].grid[func];
 }
-
-

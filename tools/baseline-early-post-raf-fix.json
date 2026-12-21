@@ -1,0 +1,196 @@
+{
+    "status":  "ok",
+    "browser":  {
+                    "product":  "Edg/158.0.4370.33",
+                    "userAgent":  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0"
+                },
+    "page":  {
+                 "title":  "The Plague Tree",
+                 "vueVersion":  "2.7.16",
+                 "vueBuildResources":  [
+                                           {
+                                               "name":  "https://unpkg.com/vue@2.7.16/dist/vue.min.js",
+                                               "duration":  193.2000000178814,
+                                               "transferSize":  0,
+                                               "encodedBodySize":  0
+                                           }
+                                       ],
+                 "vueProductionDistribution":  true,
+                 "rootMounted":  true,
+                 "canvas":  true,
+                 "visibleLayerCount":  15,
+                 "frameCount":  36,
+                 "timePlayed":  1.183,
+                 "cases":  "1",
+                 "pointGen":  "0",
+                 "updateRate":  60,
+                 "hidden":  false,
+                 "localStorageKeys":  [
+
+                                      ]
+             },
+    "fixture":  "fresh default player; no existing saves accessed",
+    "progressionCheck":  {
+                             "baselineTimePlayedDelta":  30.003000000001055,
+                             "baselinePointsStart":  "1",
+                             "baselinePointsEnd":  "1",
+                             "final":  {
+                                           "frameCount":  3046,
+                                           "timePlayed":  51.216000000002154,
+                                           "points":  "1",
+                                           "pointGen":  "0",
+                                           "savedKeys":  [
+                                                             "The-Plague-Tree-Vorona",
+                                                             "The-Plague-Tree-Vorona_options"
+                                                         ]
+                                       }
+                         },
+    "baseline":  {
+                     "startUtc":  "2026-11-21T08:51:16.159Z",
+                     "endUtc":  "2026-11-21T08:51:46.165Z",
+                     "requestedSeconds":  30,
+                     "actualWallSeconds":  30.006,
+                     "completedUpdates":  1805,
+                     "updatesPerSecond":  60.166666666666664,
+                     "timePlayedSeconds":  30.003000000001055,
+                     "cdpDelta":  {
+                                      "TaskDuration":  5.021248,
+                                      "ScriptDuration":  2.5378529999999997,
+                                      "LayoutDuration":  0.32440499999999994,
+                                      "RecalcStyleDuration":  0.344906,
+                                      "JSHeapUsedSize":  {
+                                                             "start":  16429208,
+                                                             "end":  11336960,
+                                                             "delta":  -5092248
+                                                         },
+                                      "Nodes":  {
+                                                    "start":  8958,
+                                                    "end":  608,
+                                                    "delta":  -8350
+                                                },
+                                      "JSEventListeners":  {
+                                                               "start":  32,
+                                                               "end":  21,
+                                                               "delta":  -11
+                                                           }
+                                  },
+                     "animationFramePacing":  {
+                                                  "frames":  4314,
+                                                  "medianIntervalMs":  7,
+                                                  "p95IntervalMs":  7.099999999998545,
+                                                  "intervalsOver24ms":  0
+                                              }
+                 },
+    "diagnostic":  {
+                       "seconds":  10,
+                       "instrumentationOverheadSeparateFromBaseline":  true,
+                       "drawTree":  {
+                                        "calls":  20,
+                                        "ms":  5.999999940395355
+                                    },
+                       "domIdLookupsInDraw":  40,
+                       "rectReadsInDraw":  0,
+                       "functions":  {
+                                         "format":  {
+                                                        "calls":  6172,
+                                                        "ms":  30.699999928474426
+                                                    },
+                                         "updateTemp":  {
+                                                            "calls":  602,
+                                                            "ms":  672.2000002563
+                                                        },
+                                         "gameLoop":  {
+                                                          "calls":  602,
+                                                          "ms":  55.400000125169754
+                                                      },
+                                         "vueRender":  {
+                                                           "calls":  1204,
+                                                           "ms":  44.700000047683716
+                                                       },
+                                         "vueUpdate":  {
+                                                           "calls":  1204,
+                                                           "ms":  89.09999963641167
+                                                       }
+                                     },
+                       "activeDraw":  false
+                   },
+    "exceptions":  [
+
+                   ],
+    "consoleErrors":  [
+
+                      ],
+    "failedRequests":  [
+
+                       ],
+    "processTree":  {
+                        "sampleCount":  24,
+                        "sampledWallSeconds":  30.006,
+                        "cpuMs":  14265,
+                        "cpuPercentOfOneCore":  47.5,
+                        "averageWorkingSetMiB":  918.9,
+                        "peakWorkingSetMiB":  1148.3,
+                        "averagePrivateMiB":  533.7,
+                        "peakPrivateMiB":  658.6,
+                        "note":  "Coarse 1-second process-tree samples; values near the phase boundaries may include a partial neighboring interval."
+                    },
+    "conditions":  {
+                       "entry":  "index.html",
+                       "url":  "http://127.0.0.1:61924/index.html",
+                       "browser":  "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+                       "browserMode":  "headless Chromium, disposable profile",
+                       "viewport":  "1280x800, DPR 1",
+                       "warmupSeconds":  10,
+                       "sampleSeconds":  30,
+                       "diagnosticSeconds":  10,
+                       "fixture":  false,
+                       "serverBind":  "127.0.0.1 only",
+                       "environment":  {
+                                           "os":  "Microsoft Windows NT 10.0.26200.0",
+                                           "processorCount":  12,
+                                           "powerShell":  "5.1.26100.9711",
+                                           "node":  "v25.2.1",
+                                           "python":  "Python 3.15.0"
+                                       },
+                       "sampledProcessDetails":  [
+                                                     {
+                                                         "at":  "2026-11-21T08:51:56.0691753Z",
+                                                         "phase":  "diagnostic",
+                                                         "cpuDeltaMs":  594,
+                                                         "workingBytes":  895565824,
+                                                         "privateBytes":  538583040,
+                                                         "processes":  9
+                                                     }
+                                                 ]
+                   },
+    "sourceState":  {
+                        "commit":  "27648dd6c35dda28482c50952b561ccb88e200f8",
+                        "status":  [
+                                       " M js/game.js",
+                                       " M js/technical/break_eternity.js",
+                                       "?? tools/"
+                                   ],
+                        "hashes":  [
+                                       {
+                                           "path":  "index.html",
+                                           "sha256":  "27EEB492A506E47069E3DD1F5A63316C677C9E4B16EB2329EC3844E4AB64E8DB"
+                                       },
+                                       {
+                                           "path":  "js/game.js",
+                                           "sha256":  "28B0B3839115E15702F9609341C1E3D153B001906A27CA5FF0792F54806BFD92"
+                                       },
+                                       {
+                                           "path":  "js/technical/temp.js",
+                                           "sha256":  "8D71764A43B496B9EFF9DD4334EB4108F7D59D475BE66927BBFB62724A613D78"
+                                       },
+                                       {
+                                           "path":  "js/technical/canvas.js",
+                                           "sha256":  "8C305AC04F4C09E8FBC67E592D54B6561F9538B7E8DCB7F84F14E21A2557A961"
+                                       },
+                                       {
+                                           "path":  "js/technical/break_eternity.js",
+                                           "sha256":  "5A93D4D177B8820D4CA30810106102ADCF689A8DB1182D495B5EACED376AD47E"
+                                       }
+                                   ]
+                    }
+}

@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 1,
+  "application": "The Plague Tree",
+  "entryPoint": "../../index.html",
+  "measurementPlan": {
+    "windows": 8,
+    "windowSeconds": 12,
+    "order": ["late-game", "late-game", "late-game", "late-game", "late-game", "late-game", "late-game", "late-game"],
+    "settleSeconds": 1,
+    "stability": { "formula": "(maximum - minimum) / arithmetic mean", "maximum": 0.05, "independentMetrics": ["updatesPerSecond", "taskMsPerUpdate"] },
+    "throughputRangeUpdatesPerSecond": [57, 63],
+    "maximumBracketExcessMs": 25
+  },
+  "environmentProfiles": {
+    "isolated": { "mir4": "must be absent throughout; unexpected MIR4 makes run invalid/interrupted", "backgroundTelemetry": "required" },
+    "concurrent-mir4": { "mir4": "must remain active; identity, version, process tree, CPU and memory telemetry required", "backgroundTelemetry": "required" }
+  },
+  "workloads": {
+    "fresh": { "id": "fresh", "fixture": null, "settings": { "notation": "Cancer", "updateRate": 60, "offlineProd": true }, "warmupSeconds": 10, "sampleSeconds": 12, "diagnosticSeconds": 1, "interactionSequence": [], "limitations": ["fresh default player, no persistent profile", "offline production remains at the game default", "not eight-window acceptance by itself"] },
+    "late-game": { "id": "late-game", "fixture": "../PlagueTree-LateGame-Fixture.json", "fixtureSha256": "EDB9032A706EBA8C3D44B6E76DD03614641C1FABB472FA59D1EFB8FD9D39BC53", "settings": { "notation": "Cancer", "updateRate": 60, "offlineProd": false }, "warmupSeconds": 10, "sampleSeconds": 12, "diagnosticSeconds": 1, "interactionSequence": [] },
+    "ui-interaction": { "id": "ui-interaction", "fixture": "../PlagueTree-LateGame-Fixture.json", "fixtureSha256": "EDB9032A706EBA8C3D44B6E76DD03614641C1FABB472FA59D1EFB8FD9D39BC53", "settings": { "notation": "Cancer", "updateRate": 60, "offlineProd": false }, "warmupSeconds": 10, "sampleSeconds": 12, "diagnosticSeconds": 1, "interactionSequence": ["existing-profiler reversible Autosave toggle x4, return to original value", "timing is collected after the baseline window by existing helper"] },
+    "sustained": { "id": "sustained", "fixture": "../PlagueTree-LateGame-Fixture.json", "fixtureSha256": "EDB9032A706EBA8C3D44B6E76DD03614641C1FABB472FA59D1EFB8FD9D39BC53", "settings": { "notation": "Cancer", "updateRate": 60, "offlineProd": false }, "warmupSeconds": 10, "sampleSeconds": 120, "diagnosticSeconds": 1, "interactionSequence": [], "limitations": ["one continuous window; reports wrapper-level endpoint deltas, not per-12-second subwindows"] },
+    "diagnostic": { "id": "diagnostic", "fixture": "../PlagueTree-LateGame-Fixture.json", "fixtureSha256": "EDB9032A706EBA8C3D44B6E76DD03614641C1FABB472FA59D1EFB8FD9D39BC53", "settings": { "notation": "Cancer", "updateRate": 60, "offlineProd": false }, "warmupSeconds": 10, "sampleSeconds": 12, "diagnosticSeconds": 10, "interactionSequence": [], "limitations": ["intrusive attribution occurs after normal measurement and is reported separately"] }
+  }
+}

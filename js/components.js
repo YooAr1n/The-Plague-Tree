@@ -38,22 +38,169 @@ function overlayHeadStructKey() {
 	return ((player.devSpeed && player.devSpeed != 1) ? 1 : 0) + "|" + (player.offTime !== undefined ? 1 : 0) + "|" + (tmp.displayThings ? tmp.displayThings.length : 0)
 }
 
-function loadVue() {
-	// data = a function returning the content (actually HTML)
-	Vue.component('display-text', {
-		props: ['layer', 'data'],
-		template: `
-			<span class="instant" v-html="data"></span>
-		`
-	})
+// Only reuse text slots for ordinary formatting tags. Entities, parser-normalized
+// characters and context-sensitive markup need the browser's HTML parser.
+const displayTag = /^<\/?(?:h[1-6]|span|b|strong|i|em|u|s|small|sub|sup|br|div|p|font)(?:\s+[\w:-]+\s*=\s*(?:"[^"<>]*"|'[^'<>]*'))*\s*\/?>$/i
 
-// data = a function returning the content (actually HTML)
-	Vue.component('raw-html', {
+function matchesDisplaySlots(parts, tags, nodes) {
+	if (!tags || parts.length !== tags.length * 2 + 1) return false
+	for (let i = 0; i < tags.length; i++) {
+		if (parts[2 * i + 1] !== tags[i]) return false
+	}
+	for (let i = 0; i < nodes.length; i++) {
+		const text = parts[2 * i]
+		if (text.includes('<') || (nodes[i] === null) !== (text === '')) return false
+	}
+	return true
+}
+
+function rememberDisplaySlots(el, parts) {
+	const tags = [], nodes = []
+	const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+	for (let i = 0; i < parts.length; i += 2) {
+		if (i > 0) {
+			if (!displayTag.test(parts[i - 1])) return
+			tags.push(parts[i - 1])
+		}
+		if (parts[i].includes('<')) return
+		const node = parts[i] === '' ? null : walker.nextNode()
+		if (parts[i] !== '' && (!node || node.nodeValue !== parts[i])) return
+		nodes.push(node)
+	}
+	if (walker.nextNode()) return
+	el._tagSig = tags
+	el._textNodes = nodes
+	if (tags.length === 2 && !parts[0] && parts[2] && !parts[4] && tags[1].startsWith('</')) {
+		el._singlePrefix = tags[0]
+		el._singleSuffix = tags[1]
+	}
+}
+
+let htmlPatchTemplate
+function patchHtmlInPlace(el, html) {
+	if (html === el._lastHtml) return
+	// Only reuse a parser-validated wrapper with one nonempty literal text slot.
+	if (el._singlePrefix && typeof html === 'string') {
+		const openEnd = html.indexOf('>'), closeStart = html.lastIndexOf('<')
+		if (openEnd + 1 < closeStart && html.indexOf('<', openEnd + 1) === closeStart &&
+			el._singlePrefix === html.slice(0, openEnd + 1) && el._singleSuffix === html.slice(closeStart) &&
+			el.childNodes.length === 1 && el.firstChild.nodeType === Node.ELEMENT_NODE &&
+			el.firstChild.childNodes.length === 1 && el.firstChild.firstChild.nodeType === Node.TEXT_NODE) {
+			const text = html.slice(openEnd + 1, closeStart)
+			if (!text.includes('&') && !text.includes('\r') && !text.includes('\0')) {
+				el.firstChild.firstChild.nodeValue = text
+				el._lastHtml = html
+				return
+			}
+		}
+	}
+	const literal = typeof html === 'string' && !/[\r\0]|&(?:#|[a-z])/i.test(html)
+	const plain = literal && html.indexOf('<') === -1
+	const parts = literal && !plain ? html.split(/(<[^>]+>)/) : null
+	if (plain) {
+		el._singlePrefix = el._singleSuffix = null
+		el._tagSig = el._textNodes = null
+		if (html && el.childNodes.length === 1 && el.firstChild.nodeType === Node.TEXT_NODE) {
+			el.firstChild.nodeValue = html
+		} else el.textContent = html
+	} else if (parts && matchesDisplaySlots(parts, el._tagSig, el._textNodes)) {
+		for (let i = 0; i < el._textNodes.length; i++) {
+			const node = el._textNodes[i], text = parts[2 * i]
+			if (node && node.nodeValue !== text) node.nodeValue = text
+		}
+	} else {
+		const tpl = htmlPatchTemplate || document.createElement('template')
+		htmlPatchTemplate = null
+		tpl.innerHTML = html ?? ''
+		el._singlePrefix = el._singleSuffix = null
+		el._tagSig = el._textNodes = null
+		el.replaceChildren(...tpl.content.childNodes)
+		if (parts) rememberDisplaySlots(el, parts)
+		htmlPatchTemplate = tpl
+	}
+	el._lastHtml = html
+}
+
+// Shared by both Vue startup paths. Keep fractional display credit for rates
+// that do not divide 60 evenly and refresh immediately after user actions.
+function createDisplayGate() {
+	let credit = 0, previousRate
+	return function (rate, force = false) {
+		if (force || rate !== previousRate) {
+			previousRate = rate
+			credit = 0
+			return true
+		}
+		credit += rate
+		if (credit < MAX_UPDATE_RATE) return false
+		credit -= MAX_UPDATE_RATE
+		return true
+	}
+}
+
+// In the non-worker fallback Vue observes live game objects directly. Defer
+// only Vue 2 render watchers, never computed invalidation or game callbacks.
+function installDisplayRate() {
+	const due = createDisplayGate()
+	const pending = new Set()
+	let defer = false
+	Vue.mixin({
+		mounted() {
+			const watcher = this._watcher
+			if (!watcher) return
+			const update = watcher.update
+			watcher.update = function () {
+				if (defer) pending.add(this)
+				else {
+					if (pending.size) pending.delete(this)
+					update.call(this)
+				}
+			}
+		},
+		beforeDestroy() { pending.delete(this._watcher) }
+	})
+	function resume() { defer = false }
+	runDisplayTick = function () {
+		defer = !due(getUpdateRate())
+		try {
+			tick()
+		} finally {
+			// Include reactive header/tooltip watchers flushed after tick().
+			// Outside that flush, inputs and navigation remain immediate.
+			if (defer) Vue.nextTick(resume)
+			else if (pending.size) {
+				for (const watcher of pending) watcher.update()
+			}
+		}
+	}
+}
+
+function loadVue(workerDisplay = false) {
+	if (!workerDisplay) installDisplayRate()
+	Vue.directive('patch-html', {
+		bind(el, binding) { patchHtmlInPlace(el, binding.value) },
+		update(el, binding) { patchHtmlInPlace(el, binding.value) },
+		unbind(el, binding, vnode, oldVnode, isDestroy) {
+			// Vue can reuse a span for a branch with Vue-managed children.
+			if (!isDestroy) {
+				el.textContent = ''
+				el._lastHtml = undefined
+				el._tagSig = el._textNodes = null
+			}
+		}
+	})
+	for (const name of ['display-text', 'raw-html']) {
+		Vue.component(name, {
 			props: ['layer', 'data'],
-			template: `
-				<span class="instant"  v-html="data"></span>
-			`
+			render(h) {
+				// Read the prop during render so Vue 2 tracks it for the updated hook.
+				this._renderedHtml = this._s(this.data)
+				return h('span', { staticClass: 'instant' })
+			},
+			mounted() { patchHtmlInPlace(this.$el, this._renderedHtml) },
+			updated() { patchHtmlInPlace(this.$el, this._renderedHtml) }
 		})
+	}
 
 	// Blank space, data = optional height in px or pair with width and height in px
 	Vue.component('blank', {
@@ -132,10 +279,10 @@ function loadVue() {
 			<button class="story-title" v-bind:style="[{'background-color': tmp[layer].color}, tmp[layer].infoboxes[data].titleStyle]"
 				v-on:click="player.infoboxes[layer][data] = !player.infoboxes[layer][data]">
 				<span class="story-toggle">{{player.infoboxes[layer][data] ? "+" : "-"}}</span>
-				<span v-html="tmp[layer].infoboxes[data].title ? tmp[layer].infoboxes[data].title : (tmp[layer].name)"></span>
+				<span v-patch-html="_s(tmp[layer].infoboxes[data].title ? tmp[layer].infoboxes[data].title : (tmp[layer].name))"></span>
 			</button>
 			<div v-if="!player.infoboxes[layer][data]" class="story-text" v-bind:style="tmp[layer].infoboxes[data].bodyStyle">
-				<span v-html="tmp[layer].infoboxes[data].body ? tmp[layer].infoboxes[data].body : 'Blah'"></span>
+				<span v-patch-html="_s(tmp[layer].infoboxes[data].body ? tmp[layer].infoboxes[data].body : 'Blah')"></span>
 			</div>
 		</div>
 		`
@@ -177,18 +324,18 @@ function loadVue() {
 	Vue.component('challenge', {
 		props: ['layer', 'data'],
 		template: `
-		<div v-if="tmp[layer].challenges && tmp[layer].challenges[data]!== undefined && tmp[layer].challenges[data].unlocked && !(options.hideChallenges && maxedChallenge(layer, [data]) && !inChallenge(layer, [data]))"
+		<div v-if="tmp[layer].challenges && tmp[layer].challenges[data]!== undefined && tmp[layer].challenges[data].unlocked && !(options.hideChallenges && (challengePointsMaxed(layer, data) || maxedChallenge(layer, data)) && !inChallenge(layer, data))"
 			v-bind:class="['challenge', challengeStyle(layer, data), player[layer].activeChallenge === data ? 'resetNotify' : '']" v-bind:style="tmp[layer].challenges[data].style">
-			<br><h3 v-html="tmp[layer].challenges[data].name"></h3><br><br>
+			<br><h3 v-patch-html="_s(tmp[layer].challenges[data].name)"></h3><br><br>
 			<button v-bind:class="{ longUpg: true, can: true, [layer]: true }" v-bind:style="{'background-color': (tmp[layer].challenges[data].buttonColor) ? (tmp[layer].challenges[data].buttonColor) : tmp[layer].color}" v-on:click="startChallenge(layer, data)">{{challengeButtonText(layer, data)}}</button><br><br>
-			<span v-if="layers[layer].challenges[data].fullDisplay" v-html="run(layers[layer].challenges[data].fullDisplay, layers[layer].challenges[data])"></span>
+			<span key="challenge-full" v-if="layers[layer].challenges[data].fullDisplay" v-patch-html="_s(run(layers[layer].challenges[data].fullDisplay, layers[layer].challenges[data]))"></span>
 			<span v-else>
-				<span v-html="tmp[layer].challenges[data].challengeDescription"></span><br>
-				Goal:  <span v-if="tmp[layer].challenges[data].goalDescription" v-html="tmp[layer].challenges[data].goalDescription"></span><span v-else>{{goalText()}}</span><br>
-				Reward: <span v-html="tmp[layer].challenges[data].rewardDescription"></span><br>
-				<span v-if="layers[layer].challenges[data].rewardDisplay!==undefined">Currently: <span v-html="(tmp[layer].challenges[data].rewardDisplay) ? (run(layers[layer].challenges[data].rewardDisplay, layers[layer].challenges[data])) : format(tmp[layer].challenges[data].rewardEffect)"></span></span>
+				<span v-patch-html="_s(tmp[layer].challenges[data].challengeDescription)"></span><br>
+				Goal:  <span key="challenge-goal" v-if="tmp[layer].challenges[data].goalDescription" v-patch-html="_s(tmp[layer].challenges[data].goalDescription)"></span><span v-else>{{goalText()}}</span><br>
+				Reward: <span v-patch-html="_s(tmp[layer].challenges[data].rewardDescription)"></span><br>
+				<span v-if="layers[layer].challenges[data].rewardDisplay!==undefined">Currently: <span v-patch-html="_s((tmp[layer].challenges[data].rewardDisplay) ? (run(layers[layer].challenges[data].rewardDisplay, layers[layer].challenges[data])) : format(tmp[layer].challenges[data].rewardEffect))"></span></span>
 			</span>
-			<node-mark :layer='layer' :data='tmp[layer].challenges[data].marked' :offset="20" :scale="1.5"></node-mark></span>
+			<node-mark :layer='layer' :data='challengePointsMaxed(layer, data) || tmp[layer].challenges[data].marked' :offset="20" :scale="1.5"></node-mark></span>
 
 		</div>
 		`,
@@ -205,11 +352,28 @@ function loadVue() {
 
 	Vue.component('upgrades', {
 		props: ['layer', 'data'],
+		computed: {
+			visibleRows() {
+				const upgrades = tmp[this.layer].upgrades
+				if (!upgrades) return []
+				const rows = this.data === undefined ? upgrades.rows : this.data
+				// Use Vue's v-for iteration rules for numeric counts and explicit row lists.
+				const cols = this._l(upgrades.cols, value => value)
+				return this._l(rows, row => {
+					const ids = []
+					for (const col of cols) {
+						const id = row * 10 + col
+						if (upgrades[id] !== undefined) ids.push(id)
+					}
+					return ids
+				})
+			}
+		},
 		template: `
 		<div v-if="tmp[layer].upgrades" class="upgTable">
-			<div v-for="row in (data === undefined ? tmp[layer].upgrades.rows : data)" class="upgRow">
-				<div v-for="col in tmp[layer].upgrades.cols"><div v-if="tmp[layer].upgrades[row*10+col]!== undefined && tmp[layer].upgrades[row*10+col].unlocked" class="upgAlign">
-					<upgrade :layer = "layer" :data = "row*10+col" v-bind:style="tmp[layer].componentStyles.upgrade"></upgrade>
+			<div v-for="row in visibleRows" class="upgRow">
+				<div v-for="id in row" :key="id"><div v-if="tmp[layer].upgrades[id].unlocked" class="upgAlign">
+					<upgrade :layer="layer" :data="id" v-bind:style="tmp[layer].componentStyles.upgrade"></upgrade>
 				</div></div>
 			</div>
 			<br>
@@ -222,14 +386,40 @@ function loadVue() {
 	//   upgrade.currencyDisplayNameSingular (when currencyDisplayName is used) or layer.resourceSingular
 	Vue.component('upgrade', {
 		props: ['layer', 'data'],
+		computed: {
+			effectDisplayText: {
+				// Keep the original render cadence even for non-reactive formula inputs.
+				cache: false,
+				get() {
+					const upg = layers[this.layer].upgrades[this.data]
+					const fn = upg.effectDisplay
+					return this._s(isFunction(fn) ? fn.call(upg, null) : fn)
+				}
+			},
+			upgState() {
+				const { layer, data } = this
+				const bought = hasUpgrade(layer, data)
+				const canAfford = canAffordUpgrade(layer, data)
+				const can = canAfford && !bought
+				const btnClass = {
+					[layer]: true, tooltipBox: true, upg: true,
+					bought, locked: !canAfford && !bought, can
+				}
+				const btnStyle = [
+					can ? { 'background-color': tmp[layer].color } : {},
+					tmp[layer].upgrades[data].style
+				]
+				return { bought, canAfford, btnClass, btnStyle }
+			}
+		},
 		template: `
-		<button v-if="tmp[layer].upgrades && tmp[layer].upgrades[data]!== undefined && tmp[layer].upgrades[data].unlocked" :id='"upgrade-" + layer + "-" + data' v-on:click="buyUpg(layer, data)" v-bind:class="{ [layer]: true, tooltipBox: true, upg: true, bought: hasUpgrade(layer, data), locked: (!(canAffordUpgrade(layer, data))&&!hasUpgrade(layer, data)), can: (canAffordUpgrade(layer, data)&&!hasUpgrade(layer, data))}"
-			v-bind:style="[((!hasUpgrade(layer, data) && canAffordUpgrade(layer, data)) ? {'background-color': tmp[layer].color} : {}), tmp[layer].upgrades[data].style]">
-			<span v-if="layers[layer].upgrades[data].fullDisplay" v-html="run(layers[layer].upgrades[data].fullDisplay, layers[layer].upgrades[data])"></span>
+		<button v-if="tmp[layer].upgrades && tmp[layer].upgrades[data]!== undefined && tmp[layer].upgrades[data].unlocked" :id='"upgrade-" + layer + "-" + data' v-on:click="buyUpg(layer, data)" v-bind:class="upgState.btnClass"
+			v-bind:style="upgState.btnStyle">
+			<span key="upgrade-full" v-if="layers[layer].upgrades[data].fullDisplay" v-patch-html="_s(run(layers[layer].upgrades[data].fullDisplay, layers[layer].upgrades[data]))"></span>
 			<span v-else>
-				<span v-if= "tmp[layer].upgrades[data].title"><h3 v-html="tmp[layer].upgrades[data].title"></h3><br></span>
-				<span v-html="tmp[layer].upgrades[data].description"></span>
-				<span v-if="layers[layer].upgrades[data].effectDisplay"><br>Currently: <span v-html="run(layers[layer].upgrades[data].effectDisplay, layers[layer].upgrades[data])"></span></span>
+				<span v-if= "tmp[layer].upgrades[data].title"><h3 v-patch-html="_s(tmp[layer].upgrades[data].title)"></h3><br></span>
+				<span v-patch-html="_s(tmp[layer].upgrades[data].description)"></span>
+				<span v-if="layers[layer].upgrades[data].effectDisplay"><br>Currently: <span v-patch-html="effectDisplayText"></span></span>
 				<br><br>Cost: {{ costText() }}
 			</span>
 			<tooltip v-if="tmp[layer].upgrades[data].tooltip" :text="tmp[layer].upgrades[data].tooltip"></tooltip>
@@ -267,8 +457,8 @@ function loadVue() {
 		props: ['layer', 'data'],
 		template: `
 		<td v-if="tmp[layer].milestones && tmp[layer].milestones[data]!== undefined && milestoneShown(layer, data) && tmp[layer].milestones[data].unlocked" v-bind:style="[tmp[layer].milestones[data].style]" v-bind:class="{milestone: !hasMilestone(layer, data), tooltipBox: true, milestoneDone: hasMilestone(layer, data)}">
-			<h3 v-html="tmp[layer].milestones[data].requirementDescription"></h3><br>
-			<span v-html="run(layers[layer].milestones[data].effectDescription, layers[layer].milestones[data])"></span><br>
+			<h3 v-patch-html="_s(tmp[layer].milestones[data].requirementDescription)"></h3><br>
+			<span v-patch-html="_s(run(layers[layer].milestones[data].effectDescription, layers[layer].milestones[data]))"></span><br>
 			<tooltip v-if="tmp[layer].milestones[data].tooltip" :text="tmp[layer].milestones[data].tooltip"></tooltip>
 
 		<span v-if="(tmp[layer].milestones[data].toggles)&&(hasMilestone(layer, data))" v-for="toggle in tmp[layer].milestones[data].toggles"><toggle :layer= "layer" :data= "toggle" v-bind:style="tmp[layer].componentStyles.toggle"></toggle>&nbsp;</span></td></tr>
@@ -287,7 +477,7 @@ function loadVue() {
 		template: `
 		<button v-if="(tmp[layer].type !== 'none')" v-bind:class="{ [layer]: true, reset: true, locked: !tmp[layer].canReset, can: tmp[layer].canReset}"
 			v-bind:style="[tmp[layer].canReset ? {'background-color': tmp[layer].color} : {}, tmp[layer].componentStyles['prestige-button']]"
-			v-html="prestigeButtonText(layer)" v-on:click="doReset(layer)">
+			v-patch-html="_s(prestigeButtonText(layer))" v-on:click="doReset(layer)">
 		</button>
 		`
 	
@@ -299,7 +489,7 @@ function loadVue() {
 	Vue.component('main-display', {
 		props: ['layer', 'data'],
 		template: `
-		<div><span v-if="player[layer].points.lt('1e1000')">You have </span><h2 v-bind:style="{'color': tmp[layer].color, 'text-shadow': '0px 0px 10px ' + tmp[layer].color}">{{amountText()}}</h2> {{unitText()}}<span v-if="layers[layer].effectDescription">, <span v-html="run(layers[layer].effectDescription, layers[layer])"></span></span><br><br></div>
+		<div><span v-if="player[layer].points.lt('1e1000')">You have </span><h2 v-bind:style="{'color': tmp[layer].color, 'text-shadow': '0px 0px 10px ' + tmp[layer].color}">{{amountText()}}</h2> {{unitText()}}<span v-if="layers[layer].effectDescription">, <span v-patch-html="_s(run(layers[layer].effectDescription, layers[layer]))"></span></span><br><br></div>
 		`,
 		methods: {
 			amountText() {
@@ -374,8 +564,8 @@ function loadVue() {
 			<button v-bind:class="{ buyable: true, tooltipBox: true, can: tmp[layer].buyables[data].canBuy, locked: !tmp[layer].buyables[data].canBuy, bought: player[layer].buyables[data].gte(tmp[layer].buyables[data].purchaseLimit)}"
 			v-bind:style="[tmp[layer].buyables[data].canBuy ? {'background-color': tmp[layer].color} : {}, tmp[layer].componentStyles.buyable, tmp[layer].buyables[data].style]"
 			v-on:click="if(!interval) buyBuyable(layer, data)" :id='"buyable-" + layer + "-" + data' @mousedown="start" @mouseleave="stop" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
-				<span v-if= "tmp[layer].buyables[data].title"><h2 v-html="tmp[layer].buyables[data].title"></h2><br></span>
-				<span v-bind:style="{'white-space': 'pre-line'}" v-html="run(layers[layer].buyables[data].display, layers[layer].buyables[data])"></span>
+				<span v-if= "tmp[layer].buyables[data].title"><h2 v-patch-html="_s(tmp[layer].buyables[data].title)"></h2><br></span>
+				<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="_s(run(layers[layer].buyables[data].display, layers[layer].buyables[data]))"></span>
 				<node-mark :layer='layer' :data='tmp[layer].buyables[data].marked'></node-mark>
 				<tooltip v-if="tmp[layer].buyables[data].tooltip" :text="tmp[layer].buyables[data].tooltip"></tooltip>
 
@@ -437,8 +627,8 @@ function loadVue() {
 			v-bind:class="{ upg: true, tooltipBox: true, can: tmp[layer].clickables[data].canClick, locked: !tmp[layer].clickables[data].canClick}"
 			v-bind:style="[tmp[layer].clickables[data].canClick ? {'background-color': tmp[layer].color} : {}, tmp[layer].clickables[data].style]"
 			v-on:click="if(!interval) clickClickable(layer, data)" :id='"clickable-" + layer + "-" + data' @mousedown="start" @mouseleave="stop" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
-			<span v-if= "tmp[layer].clickables[data].title"><h2 v-html="tmp[layer].clickables[data].title"></h2><br></span>
-			<span v-bind:style="{'white-space': 'pre-line'}" v-html="run(layers[layer].clickables[data].display, layers[layer].clickables[data])"></span>
+			<span v-if= "tmp[layer].clickables[data].title"><h2 v-patch-html="_s(tmp[layer].clickables[data].title)"></h2><br></span>
+			<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="_s(run(layers[layer].clickables[data].display, layers[layer].clickables[data]))"></span>
 			<node-mark :layer='layer' :data='tmp[layer].clickables[data].marked'></node-mark>
 			<tooltip v-if="tmp[layer].clickables[data].tooltip" :text="tmp[layer].clickables[data].tooltip"></tooltip>
 
@@ -497,8 +687,8 @@ function loadVue() {
 		v-bind:class="{ tile: true, can: canClick, locked: !canClick, tooltipBox: true,}"
 		v-bind:style="[canClick ? {'background-color': tmp[layer].color} : {}, gridRun(layer, 'getStyle', player[this.layer].grid[this.data], this.data)]"
 		v-on:click="clickGrid(layer, data)"  @mousedown="start" @mouseleave="stop" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
-			<span v-if= "layers[layer].grid.getTitle"><h3 v-html="gridRun(this.layer, 'getTitle', player[this.layer].grid[this.data], this.data)"></h3><br></span>
-			<span v-bind:style="{'white-space': 'pre-line'}" v-html="gridRun(this.layer, 'getDisplay', player[this.layer].grid[this.data], this.data)"></span>
+			<span v-if= "layers[layer].grid.getTitle"><h3 v-patch-html="_s(gridRun(this.layer, 'getTitle', player[this.layer].grid[this.data], this.data))"></h3><br></span>
+			<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="_s(gridRun(this.layer, 'getDisplay', player[this.layer].grid[this.data], this.data))"></span>
 			<tooltip v-if="layers[layer].grid.getTooltip" :text="gridRun(this.layer, 'getTooltip', player[this.layer].grid[this.data], this.data)"></tooltip>
 
 		</button>
@@ -553,7 +743,7 @@ function loadVue() {
 		template: `
 		<div v-if="tmp[layer].bars && tmp[layer].bars[data].unlocked" v-bind:style="{'position': 'relative'}"><div v-bind:style="[tmp[layer].bars[data].style, style.dims, {'display': 'table'}]">
 			<div class = "overlayTextContainer barBorder" v-bind:style="[tmp[layer].bars[data].borderStyle, style.dims]">
-				<span class = "overlayText" v-bind:style="[tmp[layer].bars[data].style, tmp[layer].bars[data].textStyle]" v-html="run(layers[layer].bars[data].display, layers[layer].bars[data])"></span>
+				<span class = "overlayText" v-bind:style="[tmp[layer].bars[data].style, tmp[layer].bars[data].textStyle]" v-patch-html="_s(run(layers[layer].bars[data].display, layers[layer].bars[data]))"></span>
 			</div>
 			<div class ="barBG barBorder" v-bind:style="[tmp[layer].bars[data].style, tmp[layer].bars[data].baseStyle, tmp[layer].bars[data].borderStyle,  style.dims]">
 				<div class ="fill" v-bind:style="[tmp[layer].bars[data].style, tmp[layer].bars[data].fillStyle, style.fillDims]"></div>
@@ -587,7 +777,7 @@ function loadVue() {
 			(tmp[layer].achievements[data].tooltip == '') ? false : hasAchievement(layer, data) ? (tmp[layer].achievements[data].doneTooltip ? tmp[layer].achievements[data].doneTooltip : (tmp[layer].achievements[data].tooltip ? tmp[layer].achievements[data].tooltip : 'You did it!'))
 			: (tmp[layer].achievements[data].goalTooltip ? tmp[layer].achievements[data].goalTooltip : (tmp[layer].achievements[data].tooltip ? tmp[layer].achievements[data].tooltip : 'LOCKED'))
 		"></tooltip>
-			<span v-if= "tmp[layer].achievements[data].name"><br><h3 v-bind:style="tmp[layer].achievements[data].textStyle" v-html="tmp[layer].achievements[data].name"></h3><br></span>
+			<span v-if= "tmp[layer].achievements[data].name"><br><h3 v-bind:style="tmp[layer].achievements[data].textStyle" v-patch-html="_s(tmp[layer].achievements[data].name)"></h3><br></span>
 		</div>
 		`
 	})
@@ -717,7 +907,7 @@ function loadVue() {
 		<span v-if="snap.nameShown"  class="overlayThing"> {{snap.pointsName}}</span>
 		<br>
 		<span v-if="snap.canGen"  class="overlayThing">({{snap.rateText}}/sec)</span>
-		<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-html="thing"></span></div>
+		<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-patch-html="_s(thing)"></span></div>
 	</div>
 	`,
 		data() { return { snap: overlayHeadSnapshot() } },

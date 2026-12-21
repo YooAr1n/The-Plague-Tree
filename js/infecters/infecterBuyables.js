@@ -120,6 +120,7 @@ function infecterBuyables() {
                 if (hasUpgrade("in", 136)) base = base.add(upgradeEffect("in", 136))
                 return base.add(tmp.in.buyables[23].effect)
             },
+            effectDeps: () => [],
             effect(base, total) {
                 let x = total
                 if (x.gte(10)) x = x.div(10).pow(0.5).mul(10)
@@ -142,6 +143,7 @@ function infecterBuyables() {
                 return base
             },
             extra: () => addTot(tmp.in.buyables[22].total, tmp.in.buyables[23].total),
+            effectDeps: () => [],
             effect: (base, total) => Decimal.mul(base, total),
             text: (base) => "Increase 'Power Gain' base by " + format(base) + (inMaxed(21) ? " (MAXED)" : "") + ".",
             effectText: (eff) => "+" + format(eff),
@@ -158,6 +160,7 @@ function infecterBuyables() {
                 return base
             },
             extra: () => tmp.in.buyables[23].total,
+            effectDeps: () => [],
             effect: (base, total) => Decimal.mul(base, total),
             text: (base) => "Increase 'Infecter Base' base by " + format(base) + (inMaxed(22) ? " (MAXED)" : "") + ".",
             effectText: (eff) => "+" + format(eff),
@@ -173,6 +176,7 @@ function infecterBuyables() {
                 if (hasUpgrade("in", 231)) base = base.mul(upgradeEffect("in", 231))
                 return base
             },
+            effectDeps: () => [],
             effect: (base, total) => Decimal.mul(base, total),
             text: (base) => "Increase 'Immunity Divider' base by " + format(base) + (inMaxed(23) ? " (MAXED)" : "") + ".",
             effectText: (eff) => "+" + format(eff),
@@ -224,6 +228,7 @@ function infecterBuyables() {
                     return exp
                 },
             },
+            baseDeps: () => [inQC(), inN(), inCh("ct", 32)],
             base() {
                 let qc = inQC().add(10).max(10).log10()
                 if (inCh("ct", 32)) {
@@ -242,6 +247,7 @@ function infecterBuyables() {
                 if (hasMs("Us", 12)) ex = ex.add(tmp.Us.milestones[4].effect[1])
                 return ex
             },
+            effectDeps: t => [t.exp],
             effect: (base, total, t) => Decimal.pow(base, total.pow(t.exp)),
             text: (base, t) => "Multiply max buyable level by " + format(base) + "^x^" + format(t.exp) + " (based on UC)" +
                 (inMaxed(31) ? " (MAXED)" : "") + ".",

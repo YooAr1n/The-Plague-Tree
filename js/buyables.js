@@ -133,6 +133,18 @@ function makeBuyable(layer, id, o) {
         buy() { buyN(1) },
         buyMax(max) { buyN(max) },
     })
+    // These selectors run only in the normal temp pass. Custom effects may
+    // read other layers, so they must explicitly declare their extra inputs.
+    b.total.tempInputs = t => [player[layer].buyables[id], t.extra]
+    if (!o.effect || o.effectDeps) {
+        b.effect.tempInputs = t => {
+            const inputs = [t.base, t.total]
+            if (o.useless) inputs.push(o.useless())
+            if (o.effectDeps) inputs.push(...o.effectDeps(t))
+            return inputs
+        }
+    }
+    if (o.baseDeps) b.base.tempInputs = o.baseDeps
     return b
 }
 

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "description": "Per-workload cohort contract for The Plague Tree benchmark windows. A window must show the same notation, active tab, visible layer nodes and displayed points text at both boundaries (see cohort.cjs). Recorded fields are compared with the start snapshot; a null visibleLayers means no live capture has been recorded yet, so only start-versus-end stability is enforced for it.",
+  "lock": ["notation", "tab", "navTab", "subtabs", "splitScreen", "visibleLayers", "points"],
+  "workloads": {
+    "fresh": {
+      "notation": "Cancer",
+      "tab": "none",
+      "navTab": "tree-tab",
+      "visibleLayers": null,
+      "pointsVisible": true,
+      "basis": "notation from workloads.json; tab/navTab from layoutInfo.startTab/startNavTab in js/tree.js for a fresh default player",
+      "observedLive": false
+    },
+    "late-game": {
+      "notation": "Cancer",
+      "tab": "options-tab",
+      "navTab": "tree-tab",
+      "visibleLayers": null,
+      "pointsVisible": true,
+      "basis": "notation from workloads.json; tab/navTab from the SHA-256 locked PlagueTree-LateGame-Fixture.json",
+      "observedLive": false
+    },
+    "ui-interaction": {
+      "notation": "Cancer",
+      "tab": "options-tab",
+      "navTab": "tree-tab",
+      "visibleLayers": null,
+      "pointsVisible": true,
+      "basis": "same fixture as late-game; the Autosave toggles do not change tab",
+      "observedLive": false
+    },
+    "sustained": {
+      "notation": "Cancer",
+      "tab": "options-tab",
+      "navTab": "tree-tab",
+      "visibleLayers": null,
+      "pointsVisible": true,
+      "basis": "same fixture as late-game",
+      "observedLive": false
+    },
+    "diagnostic": {
+      "notation": "Cancer",
+      "tab": "options-tab",
+      "navTab": "tree-tab",
+      "visibleLayers": null,
+      "pointsVisible": true,
+      "basis": "same fixture as late-game; the snapshot is taken around the normal baseline window, not the intrusive diagnostic pass",
+      "observedLive": false
+    }
+  }
+}

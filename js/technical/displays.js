@@ -1,21 +1,47 @@
 function prestigeButtonText(layer) {
 	if (layers[layer].prestigeButtonText !== undefined)
 		return run(layers[layer].prestigeButtonText(), layers[layer])
-	const sing = tmp[layer].resourceSingular
-	const singBase = tmp[layer].baseResourceSingular
-	const resetFor = tmp[layer].resetDescription !== undefined ? tmp[layer].resetDescription : "Reset for "
-	const gainText = `<b>${formatWhole(tmp[layer].resetGain)}</b> ${sing ? (pluralizeWhole(tmp[layer].resetGain, sing, tmp[layer].resource, true)) : tmp[layer].resource}`
-	const nextAt = `${(tmp[layer].roundUpCost ? formatWhole(tmp[layer].nextAt) : format(tmp[layer].nextAt))} ${singBase ? (tmp[layer].roundUpCost ? pluralizeWhole(tmp[layer].nextAt, sing, tmp[layer].baseResource, true) : pluralize(tmp[layer].nextAt, sing, tmp[layer].baseResource, true)) : tmp[layer].baseResource}`
-	const nextAtDisp = `${formatWhole(tmp[layer].baseAmount)} / ${(tmp[layer].roundUpCost ? formatWhole(tmp[layer].nextAtDisp) : format(tmp[layer].nextAtDisp))} ${singBase ? (tmp[layer].roundUpCost ? pluralizeWhole(tmp[layer].nextAt, sing, tmp[layer].baseResource, true) : pluralize(tmp[layer].nextAt, sing, tmp[layer].baseResource, true)) : tmp[layer].baseResource}`
-	if (tmp[layer].type == "normal")
-		return `${player[layer].points.lt(1e3) ? resetFor : ""}+${gainText} ${tmp[layer].resetGain.lt(100) && player[layer].points.lt(1e3) ? `<br><br>Next at ${nextAt}` : ""}`
-	if (tmp[layer].type == "static")
+	const t = tmp[layer]
+	const normal = t.type == "normal", isStatic = t.type == "static"
+	const resetFor = t.resetDescription !== undefined ? t.resetDescription : "Reset for "
+	let gainText
+	if (normal || isStatic) {
+		const sing = t.resourceSingular
+		gainText = `<b>${formatWhole(t.resetGain)}</b> ${sing ? pluralizeWhole(t.resetGain, sing, t.resource, true) : t.resource}`
+	} else checkUnusedPrestigeValue(t.resetGain, true)
+
+	const lowPoints = normal && player[layer].points.lt(1e3)
+	const showNext = normal && t.resetGain.lt(100) && lowPoints
+	let nextAt
+	if (showNext) {
+		nextAt = `${t.roundUpCost ? formatWhole(t.nextAt) : format(t.nextAt)} ${prestigeBaseUnit(t)}`
+	} else checkUnusedPrestigeValue(t.nextAt, t.roundUpCost)
+
+	if (!isStatic) {
+		checkUnusedPrestigeValue(t.baseAmount, true)
+		checkUnusedPrestigeValue(t.nextAtDisp, t.roundUpCost)
+		if (normal) return `${lowPoints ? resetFor : ""}+${gainText} ${showNext ? `<br><br>Next at ${nextAt}` : ""}`
+	} else {
+		const nextAtDisp = `${formatWhole(t.baseAmount)} / ${t.roundUpCost ? formatWhole(t.nextAtDisp) : format(t.nextAtDisp)} ${prestigeBaseUnit(t)}`
 		return `${resetFor}+${gainText}<br><br>${player[layer].points.lt(30) ? (tmp[layer].baseAmount.gte(tmp[layer].nextAt) && (tmp[layer].canBuyMax !== undefined) && tmp[layer].canBuyMax ? "Next:" : "Req:") : ""} ${nextAtDisp}		
 		`
-	if (tmp[layer].type == "none")
-		return ""
-    
-        return "You need prestige button text"
+	}
+	if (t.type == "none") return ""
+	return "You need prestige button text"
+}
+
+// Keep the original nextAt and resourceSingular inputs even for nextAtDisp.
+function prestigeBaseUnit(t) {
+	if (!t.baseResourceSingular) return t.baseResource
+	return t.roundUpCost ? pluralizeWhole(t.nextAt, t.resourceSingular, t.baseResource, true)
+		: pluralize(t.nextAt, t.resourceSingular, t.baseResource, true)
+}
+
+// Let the original formatter handle NaN reporting and non-Decimal conversion.
+function checkUnusedPrestigeValue(value, whole) {
+	if (value instanceof Decimal && !isNaN(value.sign) && !isNaN(value.layer) && !isNaN(value.mag)) return
+	if (whole) formatWhole(value)
+	else format(value)
 }
 
 function constructNodeStyle(layer){
@@ -31,15 +57,22 @@ function constructNodeStyle(layer){
 }
 
 
+// Boostless and Logarithm cap earned points but remain replayable.
+function challengePointsMaxed(layer, id) {
+	return layer === "in" && (id == 11 || id == 12) &&
+		player.in.challPoints?.[id - 11]?.gte(1e6) === true
+}
+
 function challengeStyle(layer, id) {
 	if (player[layer].activeChallenge == id && canCompleteChallenge(layer, id)) return "canComplete"
-	else if (maxedChallenge(layer, id)) return "done"
+	if (challengePointsMaxed(layer, id) || maxedChallenge(layer, id)) return "done"
 	else if (hasChallenge(layer, id)) return "partial"
 	return "locked"
 }
 
 function challengeButtonText(layer, id) {
-    return (player[layer].activeChallenge==(id)?(canCompleteChallenge(layer, id)?"Finish":"Exit Early"):(maxedChallenge(layer, id)?"Completed":"Start"))
+	if (player[layer].activeChallenge == id) return canCompleteChallenge(layer, id) ? "Finish" : "Exit Early"
+	return challengePointsMaxed(layer, id) || maxedChallenge(layer, id) ? "Completed" : "Start"
 
 }
 
