@@ -5,10 +5,10 @@
 <link rel="stylesheet" type="text/css" href="css/system-style.css" />
 	<link rel="stylesheet" type="text/css" href="css/bars.css" />
 	<link rel="stylesheet" type="text/css" href="css/components.css" />
-	<link rel="stylesheet" type="text/css" href="css/general-style.css" />
+	<link rel="stylesheet" type="text/css" href="css/general-style.css?v=liveHeader2" />
 	<link rel="stylesheet" type="text/css" href="css/misc.css" />
 	<link rel="stylesheet" type="text/css" href="css/other-tabs.css" />
-	<link rel="stylesheet" type="text/css" href="css/popup.css" />
+	<link rel="stylesheet" type="text/css" href="css/popup.css?v=popupPrefs1" />
 	<link rel="stylesheet" type="text/css" href="css/tree-node.css" />
 
 	<link href="https://fonts.googleapis.com/css?family=Inconsolata" rel="stylesheet">
@@ -20,38 +20,39 @@
 			background:#101723; color:#caf6e1; padding:4px 8px; border:1px solid #456;
 			font:12px monospace; pointer-events:none; max-width:90vw }
 	</style>
-	<script src="tests/worker-proto/snapshot.js?v=custom1"></script>
-	<script src="tests/worker-proto/worker-bridge.js?v=controls2" data-production></script>
+	<script src="tests/worker-proto/snapshot.js?v=autosave1"></script>
+	<script src="tests/worker-proto/worker-bridge.js?v=audio1" data-production></script>
 	<script src="js/technical/break_eternity.js"></script>
 	<script src="js/technical/layerSupport.js"></script>
 
 	<script src="js/buyables.js"></script>
-	<script src="js/fatality/fatalityDimensions.js"></script>
-	<script src="js/fatality/fatalityBuyables.js"></script>
-	<script src="js/fatality/fatalityAutobuyers.js"></script>
+	<script src="js/fatality/fatalityDimensions.js?v=rateTime1"></script>
+	<script src="js/fatality/fatalityBuyables.js?v=multiTick1"></script>
+	<script src="js/fatality/fatalityAutobuyers.js?v=multiTick1"></script>
 	<script src="js/fatality/fatalityBars.js"></script>
-	<script src="js/fatality/fatalityCasuals.js"></script>
+	<script src="js/fatality/fatalityCasuals.js?v=multiTick1"></script>
 	<script src="js/infecters/infecterBuyables.js"></script>
-	<script src="js/mod.js"></script>
-	<script src="js/technical/loader.js"></script>
+	<script src="js/mod.js?v=endgame3"></script>
+	<script src="js/technical/loader.js?v=rateTime2"></script>
 
 	<script src="js/technical/temp.js"></script>
 	<script src="js/technical/displays.js"></script>
 	
-	<script src="js/game.js?v=display2"></script>
+	<script id="game-script" src="js/game.js?v=liveHeader2"></script>
 	<script src="js/utils.js"></script>
 	<script src="js/utils/easyAccess.js"></script>
-	<script src="js/technical/systemComponents.js?v=custom2"></script>
-	<script src="js/components.js?v=display2"></script>
+	<script src="js/technical/systemComponents.js?v=audio1"></script>
+	<script src="js/components.js?v=liveHeader2"></script>
 	<script src="js/technical/canvas.js"></script>
 	<script src="js/technical/particleSystem.js"></script>
 	<script src="js/utils/customNotation.js?v=custom2"></script>
 	<script src="js/utils/NumberFormating.js?v=custom1"></script>
 	<script src="js/utils/formatUnits.js"></script>
-	<script src="js/utils/options.js?v=custom1"></script>
-	<script src="js/utils/save.js"></script>
+	<script src="js/utils/options.js?v=audio1"></script>
+	<script src="js/technical/audio.js?v=audio1"></script>
+	<script src="js/utils/save.js?v=importPopup1"></script>
 	<script src="js/utils/themes.js"></script>
-	<script src="js/newsTicker.js"></script>
+	<script src="js/newsTicker.js?v=rateTime1"></script>
 	<script src="js/incMath.js"></script>
 	<script src="js/staticBulk.js"></script>
 
@@ -133,9 +134,6 @@
 		
 		<div v-if="!(tmp.gameEnded && !player.keepGoing) && (player.tab === 'none' || tmp.other.splitScreen)" id="treeTab"  onscroll="resizeCanvas()" 
 			v-bind:class="{ fullWidth: (player.tab == 'none' || player.navTab == 'none'), col: (player.tab !== 'none' && player.navTab !== 'none'), left: (player.tab !== 'none' && player.navTab !== 'none')}">
-			<br><br><br><br>
-			<overlay-head-spacer id="fakeHead" style="visibility: hidden;">
-			</overlay-head-spacer>
 			<layer-tab :layer="player.navTab == 'none' ? player.tab : player.navTab" :key="'left'"></layer-tab>
 			<bg :layer="player.navTab == 'none' ? player.tab : player.navTab" ></bg>
 		</div>

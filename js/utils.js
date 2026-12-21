@@ -397,6 +397,7 @@ document.title = modInfo.name
 
 // Converts a string value to whatever it's supposed to be
 function toValue(value, oldValue) {
+	if (typeof oldValue === "string") return value
 	if (oldValue instanceof Decimal) {
 		value = new Decimal (value)
 		if (checkDecimalNaN(value)) return decimalZero

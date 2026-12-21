@@ -22,6 +22,8 @@ const headed = process.argv.includes('--headed');
 const uiInteraction = process.argv.includes('--ui-interaction');
 const correctnessCheck = process.argv.includes('--correctness-check');
 const bulkAttribution = process.argv.includes('--bulk-attribution');
+// Set by bench.cjs --worker and inherited through the PowerShell wrapper.
+const useWorker = process.env.PT_BENCH_WORKER === '1';
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const setPhase = phase => fs.writeFileSync(stateFile, JSON.stringify({ phase, at: new Date().toISOString() }));
 const log = message => console.log(`[PlagueTree profiler] ${message}`);
@@ -40,7 +42,7 @@ const browserExpressions = {
     canvas: Boolean(document.getElementById('treeCanvas')),
     visibleLayerCount: Array.isArray(LAYERS) ? LAYERS.length : null,
     frameCount: frameCount,
-    timePlayed: player.timePlayed,
+    timePlayed: Number(player.timePlayed),
     cases: String(player.points),
     pointGen: String(tmp.pointGen),
     updateRate: getUpdateRate(),
@@ -69,7 +71,7 @@ const browserExpressions = {
     localStorageKeys: Object.keys(localStorage)
   })`,
   applyOptions: () => `(() => { setNotation('Cancer'); setUpdateRate(60); return {notation: options.notation, updateRate: getUpdateRate(), offlineProd: options.offlineProd}; })()`,
-  runtimeState: () => `({notation: options.notation, updateRate: getUpdateRate(), offlineProd: options.offlineProd, hasNaNFlag: Boolean(player.hasNaN), activeNaNAlert: Boolean(typeof NaNalert !== 'undefined' && NaNalert), frameCount, timePlayed: player.timePlayed, points: String(player.points), playerLayers: Object.keys(player).filter(id => {const layer=player[id];return layer&&typeof layer==='object'&&Array.isArray(layer.upgrades)&&Array.isArray(layer.milestones)&&Object.prototype.hasOwnProperty.call(layer,'unlocked')}).map(id=>{const layer=player[id];return {id,unlocked:Boolean(layer.unlocked),points:String(layer.points),best:String(layer.best),upgrades:layer.upgrades.map(String),milestones:layer.milestones.map(String),achievements:Array.isArray(layer.achievements)?layer.achievements.map(String):[],activeChallenge:layer.activeChallenge??null,automations:Object.fromEntries(Object.entries(layer).filter(([key])=>/auto|automation/i.test(key)))}})})`,
+  runtimeState: () => `({notation: options.notation, updateRate: getUpdateRate(), offlineProd: options.offlineProd, hasNaNFlag: Boolean(player.hasNaN), activeNaNAlert: Boolean(typeof NaNalert !== 'undefined' && NaNalert), frameCount, timePlayed: Number(player.timePlayed), points: String(player.points), playerLayers: Object.keys(player).filter(id => {const layer=player[id];return layer&&typeof layer==='object'&&Array.isArray(layer.upgrades)&&Array.isArray(layer.milestones)&&Object.prototype.hasOwnProperty.call(layer,'unlocked')}).map(id=>{const layer=player[id];return {id,unlocked:Boolean(layer.unlocked),points:String(layer.points),best:String(layer.best),upgrades:layer.upgrades.map(String),milestones:layer.milestones.map(String),achievements:Array.isArray(layer.achievements)?layer.achievements.map(String):[],activeChallenge:layer.activeChallenge??null,automations:Object.fromEntries(Object.entries(layer).filter(([key])=>/auto|automation/i.test(key)))}})})`,
   startRafObserver: () => `window.__ptRaf = { frames: 0, intervals: [], last: 0, running: true }; (function step(t){const s=window.__ptRaf;if(!s.running)return;if(s.last)s.intervals.push(t-s.last);s.last=t;s.frames++;requestAnimationFrame(step)})(performance.now())`,
   armWindowMonitor: () => `(() => { const m=window.__ptBenchmarkMonitor={events:[],notifications:[]}; const add=(type,e)=>m.events.push({type,at:performance.now(),target:e&&e.target&&e.target.visibilityState||null}); for(const type of ['blur','focus','pagehide','pageshow','resize'])window.addEventListener(type,e=>add(type,e),true); document.addEventListener('visibilitychange',e=>add('visibilitychange',e),true); const observer=new MutationObserver(records=>{for(const r of records){const n=r.target.nodeType===1?r.target:r.target.parentElement;if(n&&n.closest&&n.closest('[role=alert],[aria-live],.notification'))m.notifications.push({at:performance.now(),type:r.type})}}); observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','style','aria-live','role']}); m.stop=()=>observer.disconnect(); return {armed:true}; })()`,
   readWindowMonitor: () => `(() => {const m=window.__ptBenchmarkMonitor||{events:[],notifications:[]};if(m.stop)m.stop();return {events:m.events.slice(),pageNotificationMutations:m.notifications.slice(),notificationApi:typeof Notification==='undefined'?'unavailable':Notification.permission}})()`,
@@ -169,8 +171,8 @@ const browserExpressions = {
   })()`,
   // Read-only cohort snapshot (notation, active tab, visible layers, displayed points text); see benchmarks/cohort.cjs.
   cohortSnapshot: () => cohortSnapshotExpression(),
-  baselineStart: () => `({frameCount, timePlayed:player.timePlayed, points:String(player.points), notation:options.notation, updateRate:getUpdateRate(), offlineProd:options.offlineProd, hasNaNFlag:Boolean(player.hasNaN), activeNaNAlert:Boolean(typeof NaNalert!=='undefined'&&NaNalert), visible:!document.hidden, focused:document.hasFocus(), viewport:{innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio,visualScale:visualViewport?.scale??null,screenWidth:screen.width,screenHeight:screen.height,screenAvailWidth:screen.availWidth,screenAvailHeight:screen.availHeight},rafIndex:window.__ptRaf.intervals.length})`,
-  baselineEnd: rafIndex => `(() => {const s=window.__ptRaf;const a=s.intervals.slice(${rafIndex}).sort((x,y)=>x-y);const q=p=>a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p))]:null;return {frameCount,timePlayed:player.timePlayed,points:String(player.points),visible:!document.hidden,focused:document.hasFocus(),viewport:{innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio,visualScale:visualViewport?.scale??null,screenWidth:screen.width,screenHeight:screen.height,screenAvailWidth:screen.availWidth,screenAvailHeight:screen.availHeight},raf:{frames:a.length,medianIntervalMs:q(.5),p95IntervalMs:q(.95),p99IntervalMs:q(.99),intervalsOver16_67ms:a.filter(x=>x>16.67).length,intervalsOver24ms:a.filter(x=>x>24).length,intervalsOver50ms:a.filter(x=>x>50).length,intervalsOver100ms:a.filter(x=>x>100).length}}})()`,
+  baselineStart: () => `({frameCount, timePlayed:Number(player.timePlayed), points:String(player.points), notation:options.notation, updateRate:getUpdateRate(), offlineProd:options.offlineProd, hasNaNFlag:Boolean(player.hasNaN), activeNaNAlert:Boolean(typeof NaNalert!=='undefined'&&NaNalert), visible:!document.hidden, focused:document.hasFocus(), viewport:{innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio,visualScale:visualViewport?.scale??null,screenWidth:screen.width,screenHeight:screen.height,screenAvailWidth:screen.availWidth,screenAvailHeight:screen.availHeight},rafIndex:window.__ptRaf.intervals.length})`,
+  baselineEnd: rafIndex => `(() => {const s=window.__ptRaf;const a=s.intervals.slice(${rafIndex}).sort((x,y)=>x-y);const q=p=>a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p))]:null;return {frameCount,timePlayed:Number(player.timePlayed),points:String(player.points),visible:!document.hidden,focused:document.hasFocus(),viewport:{innerWidth,innerHeight,outerWidth,outerHeight,devicePixelRatio,visualScale:visualViewport?.scale??null,screenWidth:screen.width,screenHeight:screen.height,screenAvailWidth:screen.availWidth,screenAvailHeight:screen.availHeight},raf:{frames:a.length,medianIntervalMs:q(.5),p95IntervalMs:q(.95),p99IntervalMs:q(.99),intervalsOver16_67ms:a.filter(x=>x>16.67).length,intervalsOver24ms:a.filter(x=>x>24).length,intervalsOver50ms:a.filter(x=>x>50).length,intervalsOver100ms:a.filter(x=>x>100).length}}})()`,
   instrumentation: () => `(() => {
     const state = {drawTree:{calls:0,ms:0}, domIdLookupsInDraw:0, rectReadsInDraw:0, functions:{}, components:{}, computed:{}, activeDraw:false};
     window.__ptDiag=state;
@@ -183,7 +185,8 @@ const browserExpressions = {
     if(window.Vue&&Vue.prototype){wrapVueMethod('_render','render');wrapVueMethod('_update','patch');
       const seen=new Set(),walk=vm=>{if(!vm||seen.has(vm))return;seen.add(vm);const name=componentName(vm),watchers=vm._computedWatchers||{};for(const key of Object.keys(watchers)){const watcher=watchers[key],original=watcher&&watcher.getter;if(typeof original!=='function'||original.__ptWrapped)continue;const b=state.computed[name]||(state.computed[name]={});const d=b[key]||(b[key]={calls:0,inclusiveMs:0});const measured=function(...args){const t=performance.now();try{return original.apply(this,args)}finally{d.calls++;d.inclusiveMs+=performance.now()-t}};measured.__ptWrapped=true;watcher.getter=measured}for(const child of vm.$children||[])walk(child)};walk(window.app)}
     const get=document.getElementById; document.getElementById=function(...a){if(state.activeDraw)state.domIdLookupsInDraw++;return get.apply(this,a)};
-    const rect=Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect=function(...a){if(state.activeDraw)state.rectReadsInDraw++;return rect.apply(this,a)};
+    // A worker has no DOM, so Element is undefined there.
+    if(typeof Element!=='undefined'){const rect=Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect=function(...a){if(state.activeDraw)state.rectReadsInDraw++;return rect.apply(this,a)}}
     const draw=window.drawTree; if(typeof draw==='function')window.drawTree=function(...a){const t=performance.now();state.activeDraw=true;try{return draw.apply(this,a)}finally{state.activeDraw=false;state.drawTree.calls++;state.drawTree.ms+=performance.now()-t}};
     const attrib={active:false,stack:[],updateTempOnce:{},tempLists:{},adaptiveByLayer:{},visibleByLayer:{},textByLayer:{},prestigeByLayer:{},setTempValue:{calls:0,changed:0,unchanged:0},otherFunctions:{}};
     window.__ptTempAttrib=attrib;
@@ -205,7 +208,7 @@ const browserExpressions = {
   diagnostic: () => `(() => {const s=window.__ptDiag;const components={};for(const [name,b] of Object.entries(s.components)){const entries={};for(const key of ['render','patch']){const x=b[key];entries[key]={calls:x.calls,inclusiveMs:x.inclusiveMs,exclusiveMs:x.exclusiveMs,msPerCall:x.calls?x.inclusiveMs/x.calls:0}}let connected=0,hidden=0;const instances=[];for(const vm of b.instances){const el=vm.$el;let isHidden=false;if(el&&el.isConnected){connected++;for(let n=el;n&&n.nodeType===1;n=n.parentElement){const cs=getComputedStyle(n);if(cs.display==='none'||cs.visibility==='hidden'){hidden++;isHidden=true;break}}}const perf=b.byInstance.get(vm)||{},item={uid:vm._uid,elementId:el&&el.id||'',parent:vm.$parent&&vm.$parent.$options&&(vm.$parent.$options.name||vm.$parent.$options._componentTag)||'root',connected:Boolean(el&&el.isConnected),hidden:isHidden};for(const key of ['render','patch']){const x=perf[key]||{calls:0,inclusiveMs:0,exclusiveMs:0};item[key]={...x,msPerCall:x.calls?x.inclusiveMs/x.calls:0}}instances.push(item)}components[name]={...entries,instances,instanceCount:b.instances.size,connectedInstances:connected,hiddenConnectedInstances:hidden}}const computed={};for(const [component,props]of Object.entries(s.computed)){computed[component]={};for(const [key,x]of Object.entries(props))computed[component][key]={...x,msPerCall:x.calls?x.inclusiveMs/x.calls:0}}const {components:discardC,computed:discardW,...rest}=s;return {...rest,components,computed,updateTempAttribution:window.__ptTempAttrib&&(()=>{const{active,stack,...data}=window.__ptTempAttrib;return {...data,stackDepth:stack.length}})()}})()`,
   armUiResponsiveness: () => `(() => {const initial=Boolean(options.autosave);window.__ptUiResponse={initial,records:[]};document.addEventListener('click',event=>{const button=event.target&&event.target.closest?event.target.closest('button.opt'):null;if(!button||!button.textContent.trim().startsWith('Autosave:'))return;const rec={eventTime:performance.now(),before: Boolean(options.autosave)};window.__ptUiResponse.records.push(rec);requestAnimationFrame(()=>{rec.firstFrameMs=performance.now()-rec.eventTime;rec.firstFrameState=Boolean(options.autosave);rec.firstFrameText=button.textContent.trim();requestAnimationFrame(()=>{rec.secondFrameMs=performance.now()-rec.eventTime;rec.secondFrameState=Boolean(options.autosave);rec.secondFrameText=button.textContent.trim()})})},true);const b=[...document.querySelectorAll('button.opt')].find(x=>x.textContent.trim().startsWith('Autosave:'));if(!b)throw new Error('Visible Autosave option button not found.');const r=b.getBoundingClientRect();return {initial,buttonText:b.textContent.trim(),x:r.left+r.width/2,y:r.top+r.height/2}})()`,
   readUiResponsiveness: () => `(() => {const s=window.__ptUiResponse;if(!s)throw new Error('UI responsiveness probe was not armed.');return {initial:s.initial,final:Boolean(options.autosave),records:s.records}})()`,
-  finalState: () => `({frameCount, timePlayed:player.timePlayed, points:String(player.points), pointGen:String(tmp.pointGen), notation:options.notation, updateRate:getUpdateRate(), offlineProd:options.offlineProd, hasNaNFlag:Boolean(player.hasNaN), activeNaNAlert:Boolean(typeof NaNalert!=='undefined'&&NaNalert), savedKeys:Object.keys(localStorage)})`,
+  finalState: () => `({frameCount, timePlayed:Number(player.timePlayed), points:String(player.points), pointGen:String(tmp.pointGen), notation:options.notation, updateRate:getUpdateRate(), offlineProd:options.offlineProd, hasNaNFlag:Boolean(player.hasNaN), activeNaNAlert:Boolean(typeof NaNalert!=='undefined'&&NaNalert), savedKeys:Object.keys(localStorage)})`,
   fixtureSeed: (player, options) => {
     // Match save(): btoa(unescape(encodeURIComponent(JSON.stringify(value)))).
     // The game loader applies decodeURIComponent(escape(atob(value))).
@@ -213,6 +216,27 @@ const browserExpressions = {
     return `(() => { localStorage.setItem('The-Plague-Tree-Vorona', ${JSON.stringify(encode(player))}); ${options ? `localStorage.setItem('The-Plague-Tree-Vorona_options', ${JSON.stringify(encode(options))});` : ''} })();`;
   }
 };
+
+// Self time per function from a CDP CPU profile.
+function topFunctions(profile, limit = 40) {
+  const self = new Map();
+  profile.samples.forEach((id, i) => self.set(id, (self.get(id) || 0) + (profile.timeDeltas[i] || 0)));
+  const seconds = (profile.endTime - profile.startTime) / 1e6;
+  const totals = new Map();
+  for (const node of profile.nodes) {
+    const { functionName, url, lineNumber } = node.callFrame;
+    if (functionName === '(idle)' || functionName === '(root)') continue;
+    const file = (url || '').split('?')[0].replace(/^https?:\/\/[^/]+\//, '');
+    const name = functionName || '(anonymous)';
+    const key = `${name} ${file}:${lineNumber + 1}`;
+    const row = totals.get(key) || { name, file, line: lineNumber + 1, selfMs: 0 };
+    row.selfMs += (self.get(node.id) || 0) / 1000;
+    totals.set(key, row);
+  }
+  const functions = [...totals.values()].sort((a, b) => b.selfMs - a.selfMs).slice(0, limit)
+    .map(row => ({ ...row, selfMsPerSecond: row.selfMs / seconds }));
+  return { seconds, functions };
+}
 
 function compileBrowserExpression(expression, label) {
   try { new vm.Script(expression, { filename: `browser-expression:${label}` }); }
@@ -353,6 +377,7 @@ async function main() {
 
   let nextId = 1;
   const pending = new Map();
+  let workerSession = null;
   const exceptions = [];
   const consoleErrors = [];
   const failedRequests = [];
@@ -360,6 +385,7 @@ async function main() {
   ws.addEventListener('message', event => {
     let message;
     try { message = JSON.parse(event.data); } catch { return; }
+    if (message.method === 'Target.attachedToTarget' && message.params.targetInfo.type === 'worker') workerSession = message.params.sessionId;
     if (message.method === 'Runtime.exceptionThrown') {
       const details = message.params.exceptionDetails || {};
       const description = details.exception?.description || details.text || 'JavaScript exception';
@@ -378,7 +404,7 @@ async function main() {
     else item.resolve(message.result);
   });
 
-  function cdp(method, params = {}) {
+  function cdp(method, params = {}, sessionId) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
       if (ws.readyState !== WebSocket.OPEN) { reject(new Error(`CDP connection is not open for ${method}.`)); return; }
@@ -387,14 +413,14 @@ async function main() {
         resolve: value => { clearTimeout(timer); resolve(value); },
         reject: error => { clearTimeout(timer); reject(error); }
       });
-      try { ws.send(JSON.stringify({ id, method, params })); }
+      try { ws.send(JSON.stringify({ id, method, params, sessionId })); }
       catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
     });
   }
 
-  async function evaluate(expression, awaitPromise = false, label = 'Runtime.evaluate') {
+  async function evaluate(expression, awaitPromise = false, label = 'Runtime.evaluate', sessionId) {
     compileBrowserExpression(expression, label);
-    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise });
+    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise }, sessionId);
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result?.value;
   }
@@ -403,6 +429,7 @@ async function main() {
   await cdp('Runtime.enable');
   await cdp('Performance.enable');
   await cdp('Network.enable');
+  if (useWorker) await cdp('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
   if (!headed) await cdp('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
   if (fixtureFile) {
@@ -422,7 +449,9 @@ async function main() {
   if (!gameUrl) throw new Error('Missing --game-url.');
   log(`Navigating to ${gameUrl}; waiting up to 45 seconds for Vue and game initialization.`);
   setPhase('page-navigation');
-  await cdp('Page.navigate', { url: gameUrl });
+  const pageUrl = new URL(gameUrl);
+  pageUrl.searchParams.set('worker', useWorker ? '1' : '0');
+  await cdp('Page.navigate', { url: pageUrl.href });
   setPhase('vue-initialization');
   try {
     await waitFor(async () => evaluate(correctnessCheck ? browserExpressions.correctnessReadiness() : browserExpressions.readiness(), false, 'readiness'), 45000, 'Vue mount and completed game updates');
@@ -440,7 +469,17 @@ async function main() {
   await delay(500);
 
   const ready = await evaluate(browserExpressions.ready(), false, 'startup metadata');
-  const settingsApplied = await evaluate(browserExpressions.applyOptions(), false, 'apply requested game options');
+  // The bridge replaces getPointGen only when the worker is running.
+  const workerActive = await evaluate(`String(window.getPointGen).includes('tmp.pointGen')`, false, 'worker mode check');
+  if (workerActive !== useWorker) throw new Error(`Requested worker=${useWorker} but the page is running worker=${workerActive}.`);
+  let settingsApplied = await evaluate(browserExpressions.applyOptions(), false, 'apply requested game options');
+  if (useWorker) {
+    // Worker settings arrive with a later snapshot, not synchronously.
+    settingsApplied = await waitFor(async () => {
+      const s = await evaluate(browserExpressions.runtimeState(), false, 'wait for worker settings');
+      return s.notation === 'Cancer' && s.updateRate === 60 && { notation: s.notation, updateRate: s.updateRate, offlineProd: s.offlineProd };
+    }, 10000, 'worker to apply Cancer notation / 60 FPS');
+  }
   if (settingsApplied.notation !== 'Cancer' || settingsApplied.updateRate !== 60) {
     throw new Error(`Requested Cancer notation / 60 FPS settings did not apply through game options: ${JSON.stringify(settingsApplied)}.`);
   }
@@ -467,6 +506,8 @@ async function main() {
   const baselineEnd = await evaluate(browserExpressions.baselineEnd(baselineStart.rafIndex), false, 'baseline end snapshot');
   if (headed && (!baselineEnd.visible || !baselineEnd.focused)) throw new Error(`Headed browser lost visibility or focus during baseline: ${JSON.stringify({visible:baselineEnd.visible,focused:baselineEnd.focused})}.`);
   const metricsEnd = await cdp('Performance.getMetrics');
+  // Page CDP metrics exclude the worker thread, so record its own tick time.
+  const workerAvgTickMs = useWorker ? await evaluate('window.getAvgTickTime()', false, 'worker tick time') : null;
   // Taken just after the bracket closes, so the end snapshot is not part of the measured window.
   const cohortEnd = await evaluate(browserExpressions.cohortSnapshot(), false, 'cohort end snapshot');
   const windowMonitor = await evaluate(browserExpressions.readWindowMonitor(), false, 'collect focus, visibility, resize and page notification evidence');
@@ -504,13 +545,30 @@ async function main() {
     bulkDiagnostics = {bootstrap, timing:bulkTiming, operationCounts:bulkOperations, shadowCandidate, costHoistBenchmark, countInstrumentation:{methods:countSetup.methods, methodDurationsMeasured:false}};
   }
 
+  // CPU profile runs in its own window, before any wrappers are installed.
+  let workerProfile = null;
+  if (useWorker) {
+    if (!workerSession) throw new Error('No worker DevTools session was attached.');
+    const profileSeconds = Math.max(5, diagnosticSeconds);
+    log(`Collecting worker CPU profile for ${profileSeconds} seconds.`);
+    setPhase('worker-cpu-profile');
+    await cdp('Profiler.enable', {}, workerSession);
+    await cdp('Profiler.setSamplingInterval', { interval: 200 }, workerSession);
+    await cdp('Profiler.start', {}, workerSession);
+    await delay(profileSeconds * 1000);
+    const { profile } = await cdp('Profiler.stop', {}, workerSession);
+    workerProfile = topFunctions(profile);
+  }
+
   // Instrument only the separate diagnostic interval. Baseline timings above remain unwrapped.
   log(`Collecting separate instrumented diagnostics for ${diagnosticSeconds} seconds.`);
   setPhase('diagnostic-setup');
   await evaluate(browserExpressions.instrumentation(), false, 'diagnostic instrumentation');
+  if (useWorker) await evaluate(browserExpressions.instrumentation(), false, 'worker diagnostic instrumentation', workerSession);
   setPhase('diagnostic');
   await delay(diagnosticSeconds * 1000);
   const diagnostic = await evaluate(browserExpressions.diagnostic(), false, 'diagnostic result');
+  const workerDiagnostic = useWorker ? await evaluate(browserExpressions.diagnostic(), false, 'worker diagnostic result', workerSession) : null;
   let uiResponsiveness = null;
   if (!headed && uiInteraction) {
     // Only workloads whose interactionSequence requests the Autosave toggle run this probe; it needs the Options tab,
@@ -593,6 +651,10 @@ async function main() {
 
   const result = {
     status: 'ok',
+    worker: useWorker,
+    workerAvgTickMs,
+    workerProfile,
+    workerDiagnostic,
     browser: {product: version.Browser, userAgent: version['User-Agent']},
     page: ready,
     fixture: fixtureFile ? 'caller-supplied disposable JSON fixture' : 'fresh default player; no existing saves accessed',

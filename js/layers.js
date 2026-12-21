@@ -308,7 +308,7 @@ addLayer("v", {
             description: "Start gaining cases.",
             cost: new Decimal(1),
             effectDisplay() {
-                return format(tmp.pointGen) + "/s" // already computed this tick, don't recompute
+                return format(displayRate(tmp.pointGen)) + "/s" // already computed this tick, don't recompute
             }
         },
         12: {
@@ -505,6 +505,40 @@ addLayer("v", {
 });
 
 
+// July 1 estimates, UN World Population Prospects 2024 (medium projection).
+// https://www.worldometers.info/world-population/world-population-projections/
+const worldPopulationByYear = [
+    8231613070, 8300678396, 8369094344, 8436618886, 8503285323, // 2025
+    8569124911, 8634119333, 8698229812, 8761449081, 8823784909, // 2030
+    8885210181, 8945686614, 9005152624, 9063572926, 9120928380, // 2035
+    9177190203, 9232281575, 9286110371, 9338661314, 9389873693, // 2040
+    9439639668, 9487889604, 9534545977, 9579536043, 9622824029, // 2045
+    9664378587, 9704192304, 9742264515, 9778614614, 9813251659, // 2050
+    9846237570, 9877680392, 9907637193, 9936164379, 9963337082, // 2055
+    9989232292, 10013916213, 10037466600, 10059950035, 10081402737, // 2060
+    10101849561, 10121317107, 10139808361, 10157301941, 10173782135, // 2065
+    10189241959, 10203681568, 10217055169, 10229327824, 10240485056, // 2070
+    10250496432, 10259351432, 10267045023, 10273556322, 10278887473, // 2075
+    10283078028, 10286161735, 10288205050, 10289247324, 10289315244, // 2080
+    10288456599, 10286708360, 10284111374, 10280704572, 10276518280, // 2085
+    10271565070, 10265861714, 10259408375, 10252184759, 10244185837, // 2090
+    10235403601, 10225850874, 10215549310, 10204489862, 10192689066, // 2095
+    10180160751, // 2100
+]
+
+// Follow the game clock so a replay uses the same threshold throughout each tick.
+function estimatedWorldPopulation(time) {
+    const year = new Date(time).getUTCFullYear()
+    const startYear = time < Date.UTC(year, 6, 1) ? year - 1 : year
+    const index = startYear - 2025
+    if (index < 0) return worldPopulationByYear[0]
+    if (index >= worldPopulationByYear.length - 1) return worldPopulationByYear[worldPopulationByYear.length - 1]
+    const start = Date.UTC(startYear, 6, 1)
+    const fraction = (time - start) / (Date.UTC(startYear + 1, 6, 1) - start)
+    const population = worldPopulationByYear[index]
+    return Math.round(population + fraction * (worldPopulationByYear[index + 1] - population))
+}
+
 addLayer("i", {
     name: "infectivity", // This is optional, only used in a few places, If absent it just uses the layer id.
     symbol: "I", // This appears on the layer's node. Default is the id with the first letter capitalized
@@ -518,7 +552,7 @@ addLayer("i", {
         }
     },
     color: "#5a1c21",
-    requires: new Decimal(8e9), // Can be a function that takes requirement increases into account
+    requires() { return new Decimal(estimatedWorldPopulation(player.time ?? Date.now())) },
     resource: "infectivity", // Name of prestige currency
     baseResource: "cases", // Name of resource prestige is based on
     baseResourceSingular: "case",
@@ -582,7 +616,7 @@ addLayer("i", {
         },
         1: {
             requirementDescription: () => formatWhole(2e3) + " total infectivity",
-            effectDescription: () => "Gain " + formatWhole(100) + "% of virus point gain per second.",
+            effectDescription: () => "Gain " + format(displayRate(100)) + "% of virus point gain per second.",
             done() { return player.i.total.gte(2e3) }
         }
     },
@@ -1183,7 +1217,7 @@ addLayer("u", {
         },
         1: {
             requirementDescription: () => formatWhole(3) + " uncoaters",
-            effectDescription: () => "Gain " + formatWhole(100) + "% of infectivity gain per second.",
+            effectDescription: () => "Gain " + format(displayRate(100)) + "% of infectivity gain per second.",
             done() { return player.u.points.gte(3) }
         },
         2: {
@@ -1501,9 +1535,23 @@ function dbTotOf(id) {
     return b ? b.total : decimalZero
 }
 
+function runTimedBuyables(layer, diff, enabled, order) {
+    const t = tmp[layer]
+    // Keep the shared numeric timer for ordinary ticks. Beyond safe integer
+    // precision there is no fractional tick to carry, so buy in one Decimal batch.
+    if (!enabled) return autoBuyBuyables(layer, 0, false, order)
+    const ticks = diff.mul(t.autoBuySpeed)
+    if (ticks.lte(Number.MAX_SAFE_INTEGER)) return autoBuyBuyables(layer, diff.toNumber(), true, order)
+    const max = ticks.floor().mul(t.bulk)
+    for (const id of order) {
+        const b = t.buyables[id]
+        if (b?.unlocked && b.canAfford) layers[layer].buyables[id].buyMax(max)
+    }
+}
+
 function autoBuySymptomBuyables(diff) {
     // add other unlock conditions here (e.g. death layer)
-    autoBuyBuyables("s", diff, hasUpgrade("s", 31) || hasAchievement("a", 41), SB_ORDER)
+    runTimedBuyables("s", diff, hasUpgrade("s", 31) || hasAchievement("a", 41), SB_ORDER)
 }
 
 // Every symptom buyable is paid in severity, is free with the 6-deaths milestone,
@@ -1634,9 +1682,10 @@ addLayer("s", {
     },
     effectDescription() {
         const sGain = tmp.s.effect
-        let desc = "which " + pluralizeWhole(player.s.points, "produces ", "produce ", true) + layerText("h2", "s", format(sGain)) + " severity"
+        const speed = displayRate(decimalOne)
+        let desc = "which " + pluralizeWhole(player.s.points, "produces ", "produce ", true) + layerText("h2", "s", format(sGain.mul(speed))) + " severity"
         if (sGain.gte(LB_E2E6)) desc += " (softcapped)"
-        if (player.s.severity.gte(Decimal.dNumberMax) && !hasUpgrade("d", 42)) desc = desc + " and " + pluralize(tmp.s.recoveryGain, 'recovery', 'recoveries')
+        if (player.s.severity.gte(Decimal.dNumberMax) && !hasUpgrade("d", 42)) desc = desc + " and " + pluralize(tmp.s.recoveryGain.mul(speed), 'recovery', 'recoveries')
         desc = desc + " per second."
         return desc
     },
@@ -1978,7 +2027,7 @@ addLayer("s", {
         },
         31: {
             title: "Smell Loss (SU31)",
-            description: "SB22 gives free levels to SB21 and autobuy buyables once per second.",
+            description() { return "SB22 gives free levels to SB21 and autobuys buyables " + format(displayRate(1)) + " times per second." },
             cost: new Decimal(1e63),
             currencyDisplayName: "severity",
             currencyInternalName: "severity",
@@ -2524,7 +2573,7 @@ const DB_ORDER = [11, 12, 13]
 
 function autoBuyDeathBuyables(diff) {
     // add other unlock conditions here (e.g. death layer)
-    autoBuyBuyables("d", diff, hasUpgrade("f", 25), DB_ORDER)
+    runTimedBuyables("d", diff, hasUpgrade("f", 25), DB_ORDER)
 }
 
 addLayer("d", {
@@ -2721,7 +2770,7 @@ addLayer("d", {
         },
         10: {
             requirementDescription: () => formatWhole(Decimal.dNumberMax) + " total deaths",
-            effectDescription: () => "Gain " + formatWhole(1) + "% of death gain per second and disable prestige.",
+            effectDescription: () => "Gain " + format(displayRate(1)) + "% of death gain per second and disable prestige.",
             done() { return player.d.total.gte(Decimal.dNumberMax) }
         },
     },
@@ -3164,10 +3213,10 @@ let cvbTimer = 0
 
 function autoBuyCVBuyables(diff) {
     if (!hasUpgrade("f", 187)) { cvbTimer = 0; return }
-    cvbTimer += diff * tmp.f.autoBuySpeed
-    if (cvbTimer < 1) return                              // nothing to do on most frames
-    const ticks = Math.floor(cvbTimer)
-    cvbTimer -= ticks
+    cvbTimer = diff.mul(tmp.f.autoBuySpeed).add(cvbTimer)
+    if (cvbTimer.lt(1)) return
+    const ticks = cvbTimer.floor()
+    cvbTimer = cvbTimer.sub(ticks)
     const max = Decimal.mul(tmp.f.bulk, ticks)            // offline time is handled in one pass
     for (let i = 0; i < CVB_IDS.length; i++) {
         const id = CVB_IDS[i]
@@ -3240,7 +3289,7 @@ addLayer("f", {
     },
     prestigeButtonText() {
         let text = `${player.f.points.lt(1e3) ? (tmp.f.resetDescription !== undefined ? tmp.f.resetDescription : "Reset for ") : ""}+<b>${formatWhole(tmp.f.resetGain)}</b> ${tmp.f.resource} ${tmp.f.getResetGain.lt(100) && player.f.points.lt(1e3) ? `<br><br>Next at ${(tmp.f.roundUpCost ? formatWhole(tmp.f.nextAt) : format(tmp.f.nextAt))} ${tmp.f.baseResource}` : ""}` + "<br>"
-        let gain = tmp.f.getResetGain.div(player.f.resetTime)
+        const gain = displayMeasuredRate(tmp.f.getResetGain.div(player.f.resetTime))
         if (gain.gte(10)) text += format(gain) + "/s"
         else text += format(gain.mul(60)) + "/min"
         return text
@@ -3318,7 +3367,7 @@ addLayer("f", {
         return desc
     },
     cGainDesc() {
-        const eff = tmp.f.clickables[12].gain.div(100)
+        const eff = displayRate(tmp.f.clickables[12].gain.div(100))
         let desc = "You are gaining " + colorText("h2", "#3d2963", format(eff)) + " casualty per second"
         return desc
     },
@@ -3365,7 +3414,7 @@ addLayer("f", {
         const gain = tmp.f.casVirGain
         const cas = pluralize(player.f.virus, "virus", "viruses", true)
         let desc = "You have " + colorText("h2", "#3d2963", format(player.f.virus)) + " casual " + cas +
-            " (" + colorText("h2", "#3d2963", format(gain)) + "/s), with a limit of " + colorText("h2", "#3d2963", format(gain.mul(60))) + " casual " + pluralize(gain.mul(60), "virus", "viruses", true) +
+            " (" + colorText("h2", "#3d2963", format(displayRate(gain))) + "/s), with a limit of " + colorText("h2", "#3d2963", format(gain.mul(60))) + " casual " + pluralize(gain.mul(60), "virus", "viruses", true) +
             " (1 minute of casual virus gain)"
         return desc
     },
@@ -3463,9 +3512,10 @@ addLayer("f", {
         return scale
     },
     bestCasMinText() {
-        let dis = "Best Casualty/min: "
-        if (player.f.cpm.lt(10)) dis += format(player.f.cpm.mul(60)) + "/min"
-        else dis += format(player.f.cpm) + "/s"
+        const rate = displayMeasuredRate(player.f.cpm)
+        let dis = "Best Casualty: "
+        if (rate.lt(10)) dis += format(rate.mul(60)) + "/min"
+        else dis += format(rate) + "/s"
         return dis
     },
     row: 3, // Row the layer is in on the tree (0 is the first row)
@@ -3857,7 +3907,7 @@ addLayer("f", {
                 return tmp.f.effect[0].pow(exp)
             },
             effectDescription() {
-                let dis = "Fatality first effect boosts severity gain after softcap at reduced rate, and gain " + formatWhole(1) + "% of fatality gain per second.<br>" +
+                let dis = "Fatality first effect boosts severity gain after softcap at reduced rate, and gain " + format(displayRate(1)) + "% of fatality gain per second.<br>" +
                     "Currently: x" + format(milestoneEffect("f", 6))
                 return dis
             },
@@ -3870,7 +3920,7 @@ addLayer("f", {
         },
         8: {
             requirementDescription: () => formatWhole(Decimal.dNumberMax.sqrt()) + " total fatality",
-            effectDescription() { return "Gain " + formatWhole(100) + "% of fatality gain per second and disable prestige. You can buy max symptoms." },
+            effectDescription() { return "Gain " + format(displayRate(100)) + "% of fatality gain per second and disable prestige. You can buy max symptoms." },
             done() { return player.f.total.gte(Decimal.dNumberMax.sqrt()) }
         },
         9: {
@@ -3920,7 +3970,7 @@ addLayer("f", {
         },
         18: {
             requirementDescription: () => formatWhole("ee3") + " total casualty",
-            effectDescription() { return "Gain " + formatWhole(1) + "% of casualty gain per second, autobuy Casualty Multiplier, Casualty Multiplier costs nothing, and disable prestige." },
+            effectDescription() { return "Gain " + format(displayRate(1)) + "% of casualty gain per second, autobuy Casualty Multiplier, Casualty Multiplier costs nothing, and disable prestige." },
             toggles: [["f", "cmultauto"]],
             done() { return player.f.casualtyTotal.gte("ee3") }
         },
@@ -4079,7 +4129,7 @@ addLayer("f", {
         },
         25: {
             title: "More Fatal (FU25)",
-            description() { return "Add " + formatWhole(1) + " to base fatality gain exponent and autobuy " + formatWhole(100) + " death buyables per second." },
+            description() { return "Add " + formatWhole(1) + " to base fatality gain exponent and autobuy " + format(displayRate(100)) + " death buyables per second." },
             cost: new Decimal(3e6),
             unlocked() { return hasUpgrade("f", 24) }
         },
@@ -4770,7 +4820,7 @@ addLayer("f", {
                 return eff
             },
             effectDisplay() {
-                const eff = upgradeEffect("f", 113)
+                const eff = displayRate(upgradeEffect("f", 113))
                 let dis = format(eff) + "/s"
                 if (eff.lt(10)) dis = format(eff.mul(60)) + "/min"
                 return dis
@@ -5839,7 +5889,7 @@ addLayer("f", {
         },
         187: {
             title: "More Exponenter (CVU47)",
-            description() { return "<span style='font-size:8px;'>Each CVB13 adds " + format(0.0033) + " to CVB12 base and autobuy CV buyables once per second.</span>" },
+            description() { return "<span style='font-size:8px;'>Each CVB13 adds " + format(0.0033) + " to CVB12 base and autobuy CV buyables " + format(displayRate(1)) + " times per second.</span>" },
             cost: new Decimal("e367"),
             currencyDisplayName: "casual viruses",
             currencyInternalName: "virus",
@@ -5909,8 +5959,9 @@ addLayer("f", {
                     if (player.f.points.gte(tmp.f.clickables[12].req)) dis += "Next at " + format(tmp.f.clickables[12].next) + " fatality"
                     else dis += "Req: " + format(tmp.f.clickables[12].req) + " fatality"
                 }
-                if (gain.div(player.f.resetTime).gte(10)) dis += "<br>" + format(gain.div(player.f.resetTime)) + "/s"
-                else dis += "<br>" + format(gain.div(player.f.resetTime).mul(60)) + "/min"
+                const rate = displayMeasuredRate(gain.div(player.f.resetTime))
+                if (rate.gte(10)) dis += "<br>" + format(rate) + "/s"
+                else dis += "<br>" + format(rate.mul(60)) + "/min"
                 return dis
             },
             canClick() {
@@ -6467,7 +6518,7 @@ addLayer("in", {
         return eff
     },
     effectDescription() {
-        return "which " + pluralizeWhole(player.in.points, 'produces ', 'produce ', true) + layerText("h2", "in", format(tmp.in.effect)) + " infection power per second"
+        return "which " + pluralizeWhole(player.in.points, 'produces ', 'produce ', true) + layerText("h2", "in", format(displayRate(tmp.in.effect))) + " infection power per second"
     },
     infPowerEff() {
         let exp = decimalOne
@@ -6515,7 +6566,7 @@ addLayer("in", {
         if (player.tab !== "in" && !(tmp.other && tmp.other.splitScreen)) return tmp.in.infDiseaseDesc || ""
         const x = player.in.infDisease
         const eff = tmp.in.infDiseaseEff
-        const gain = tmp.in.infDiseaseGain
+        const gain = displayRate(tmp.in.infDiseaseGain)
         let des = "You have " + layerText("h2", "in", format(x)) + " infectious " + pluralize(x, "disease", "diseases", true) + ", which " + pluralize(x, "boosts", "boost", true) + " Fatality Dimension Boosts by " +
             layerText("h2", "in", format(eff)) + "<br>"
         des += "You are gaining " + layerText("h2", "in", format(gain)) + " infectious " + pluralize(gain, "disease", "diseases", true) + " per second (starts at " + format("e327") + " infection power)"
@@ -7940,6 +7991,81 @@ layers.in.upgrades[32].effect.tempInputs = () => [player.f.buyables[33]]
 layers.in.upgrades[33].effect.tempInputs = () => [player.f.buyables[33]]
 
 
+// KProfiles group profiles and Guinness World Records, in cm. Use midpoints for ranges.
+// IDs are saved in player.stat.heightPreset and must survive menu reordering.
+const customHeightId = 35
+function formatHeightCm(cm) {
+    if (Number.isInteger(cm)) return formatWhole(cm)
+    return format(cm, Math.min(15, String(cm).split(".")[1].length))
+}
+
+const statHeightPresets = []
+const statHeightGroups = [
+    ["Reference", [[0, "Standard reference", 171], [customHeightId, "Custom"]]],
+    ["World records · All time", [
+        [36, "Chandra Bahadur Dangi", 54.6, 54.6, "Shortest man"],
+        [37, "Pauline Musters", 61, 61, "Shortest woman"],
+        [38, "Zeng Jinlian", 246.3, 246.3, "Tallest woman"],
+        [39, "Robert Wadlow", 272, 272, "Tallest man"],
+    ]],
+    ["World records · Living", [
+        [40, "Jyoti Amge", 62.8, 62.8, "Shortest woman"],
+        [41, "Afshin Ghaderzadeh", 65.24, 65.24, "Shortest man"],
+        [42, "Rumeysa Gelgi", 215.16, 215.16, "Tallest woman"],
+        [43, "Sultan Kösen", 251, 251, "Tallest man"],
+    ]],
+    ["Oh My Girl", [
+        [5, "Hyojung", 158], [6, "Mimi", 162], [1, "YooA", 159.2],
+        [7, "Seunghee", 159], [8, "Yubin", 160.9], [9, "Arin", 165],
+    ]],
+    ["IVE", [
+        [2, "Ahn Yujin", 173], [10, "Gaeul", 164], [11, "Rei", 170],
+        [3, "Jang Wonyoung", 173], [4, "Liz", 171, 172], [12, "Leeseo", 165],
+    ]],
+    ["aespa", [
+        [13, "Karina", 168], [14, "Giselle", 163, 164], [15, "Winter", 163], [16, "Ningning", 161],
+    ]],
+    ["BLACKPINK", [
+        [17, "Jisoo", 162], [18, "Jennie", 163], [19, "Rosé", 168.7], [20, "Lisa", 166.5],
+    ]],
+    ["LE SSERAFIM", [
+        [21, "Kim Chaewon", 164], [22, "Sakura", 163], [23, "Huh Yunjin", 172.3],
+        [24, "Kazuha", 169.9], [25, "Hong Eunchae", 169],
+    ]],
+    ["TWICE", [
+        [26, "Jihyo", 162], [27, "Nayeon", 163], [28, "Jeongyeon", 169],
+        [29, "Momo", 167], [30, "Sana", 168], [31, "Mina", 163],
+        [32, "Dahyun", 165], [33, "Chaeyoung", 163], [34, "Tzuyu", 170],
+    ]],
+].map(([label, members]) => ({
+    label,
+    options: members.map(([value, name, low, high = low, record]) => {
+        if (value === customHeightId) return { value, label: "Custom · Your name and height" }
+        const cm = (low + high) / 2
+        statHeightPresets[value] = { name: value === 0 ? "the standard reference" : name, meters: cm / 100 }
+        const prefix = (record ? record + " · " : "") + name + " · "
+        return { value, label() {
+            const height = formatHeightCm(cm) + " cm"
+            if (low === high) return prefix + height
+            const from = formatHeightCm(low), to = formatHeightCm(high)
+            return prefix + (from === to ? height : from + "–" + to + " cm (uses " + height + ")")
+        } }
+    }),
+}))
+
+function statHeightReference() {
+    const { heightPreset, customName, customHeightCm } = player.stat
+    if (heightPreset !== customHeightId)
+        return (Number.isInteger(heightPreset) && statHeightPresets[heightPreset]) || statHeightPresets[0]
+    const input = String(customHeightCm ?? "").trim().replace(",", ".")
+    const cm = Number(input)
+    if (!/^\d+(?:\.\d+)?$/.test(input) || cm < 1 || cm >= 1000) return null
+    // The comparison is rendered as HTML. Keep names from saves and inputs plain text.
+    const name = (typeof customName === "string" ? customName : "").trim().slice(0, 60)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    return { name: name || "the custom reference", meters: cm / 100, cm }
+}
+
 addLayer("stat", {
     name: "Statistics", // This is optional, only used in a few places, If absent it just uses the layer id.
     symbol: "ST", // This appears on the layer's node. Default is the id with the first letter capitalized
@@ -7948,6 +8074,9 @@ addLayer("stat", {
         return {
             unlocked: true,
             points: decimalZero,
+            heightPreset: 0,
+            customName: "",
+            customHeightCm: "171",
         }
     },
     tooltip() {
@@ -7960,100 +8089,352 @@ addLayer("stat", {
     exponent: 0.5, // Prestige currency exponent
     row: "side", // Row the layer is in on the tree (0 is the first row)
     layerShown() { return true },
-    tabFormat: {
-        "Main": {
-            content: [
-                "blank",
-                ["raw-html",
-                    function () {
-                        if (player.tab == "stat") {
-                            let a = hasUpgrade("v", 12) ? "'Infection' (VU12) base: " + format(tmp.v.upgrades[12].base) + "<br><br>" : ""
-                            let b = player.r.unlocked ? "Replicator first effect base: " + format(tmp.r.effectBase) + "<br><br>" : ""
-                            let c = player.u.unlocked ? "Uncoater first effect base: " + format(tmp.u.effectBase) + "<br><br>" : ""
-                            let d = player.s.unlocked ? "Symptom base: " + format(tmp.s.effectBase) + "<br><br>" : ""
-                            let e = hasUpgrade("s", 31) || player.d.unlocked ? "'Smell Loss' (SU31) autobuy: " +
-                                formatWhole(tmp.s.bulk) + "/" + format(1 / tmp.s.autoBuySpeed) + "s (" + format(Decimal.mul(tmp.s.bulk, tmp.s.autoBuySpeed)) + "/s)<br><br>" : ""
-                            let f = hasUpgrade("f", 25) ? "'More Fatal' (FU25) autobuy: " +
-                                formatWhole(tmp.d.bulk) + "/" + format(1 / tmp.d.autoBuySpeed) + "s (" + format(Decimal.mul(tmp.d.bulk, tmp.d.autoBuySpeed)) + "/s)<br><br>" : ""
-                            let g = player.f.total.gte("ee3") ? "Fatality Dimension scaling: " + format(tmp.f.DimScaling) + "<br><br>" : ""
-                            let h = hasMilestone("f", 9) ? "Fatality Dimension Boost scaling: " + format(tmp.f.buyables[32].scale) + "<br><br>" : ""
-                            let i = player.f.buyables[33].gte(100) ? "Distant Fatality Multiplier Boost Scaling Start: " + format(tmp.f.buyables[33].distantStart) + "<br><br>" : ""
-                            let i2 = player.f.buyables[33].gte(1e4) ? "Social Distant Fatality Multiplier Boost Scaling Start: " + format(tmp.f.buyables[33].sStart) + "<br><br>" : ""
-                            let j = hasUpgrade("f", 187) ? "'More Exponenter' (CVU47) autobuy: " +
-                                formatWhole(tmp.f.bulk) + "/" + format(1 / tmp.f.autoBuySpeed) + "s (" + format(Decimal.mul(tmp.f.bulk, tmp.f.autoBuySpeed)) + "/s)<br><br>" : ""
-                            let k = player.in.unlocked ? "Infecter base: " + format(tmp.in.effectBase) + "<br><br>" : ""
-                            return a + b + c + d + e + f + g + h + i + i2 + j + k
-                        }
+    tabFormat: (() => {
+        function row(label, value) {
+            return '<div class="plague-stat-row"><span>' + label +
+                '</span><span class="plague-stat-val">' + value + '</span></div>'
+        }
+        function group(title, rows) {
+            return '<section class="plague-stat-group"><h3 class="plague-stat-title">' + title +
+                '</h3>' + (rows || "No data unlocked yet.") + '</section>'
+        }
+        function report(title, sections) {
+            return '<div class="plague-stat-report"><div class="plague-stat-banner">☣ ' +
+                title + '</div>' + sections + '</div>'
+        }
+        function stat(label, value) {
+            return value == null ? "" : row(label, format(value))
+        }
+        function throughput(label, layer) {
+            return row(label, formatWhole(layer.bulk) + " / " +
+                formatGameInterval(Decimal.div(1, layer.autoBuySpeed)) + "<br>(" +
+                format(displayRate(Decimal.mul(layer.bulk, layer.autoBuySpeed))) + "/s)")
+        }
+        function main() {
+            if (player.tab !== "stat") return ""
+            let resources = row("Cases", formatWhole(player.points)) + row("Virus points", formatWhole(player.v.points))
+            for (const [id, label] of [["i", "Infectivity"], ["r", "Replicators"], ["u", "Uncoaters"],
+                ["s", "Symptoms"], ["d", "Deaths"], ["f", "Fatality"], ["in", "Infecters"]]) {
+                if (player[id].unlocked) resources += row(label, formatWhole(player[id].points))
+            }
+            if (player.s.unlocked) resources += row("Severity", formatWhole(player.s.severity))
+            const ct = layers.ct && player.ct
+            if (ct?.unlocked && ct.points != null)
+                resources += row("CTNA", formatWhole(new Decimal(ct.points)))
+
+            let bases = "", auto = "", scaling = ""
+            if (hasUpgrade("v", 12)) bases += stat("Infection (VU12) base", tmp.v.upgrades[12].base)
+            if (player.r.unlocked) bases += stat("Replicator first effect base", tmp.r.effectBase)
+            if (player.u.unlocked) bases += stat("Uncoater first effect base", tmp.u.effectBase)
+            if (player.s.unlocked) bases += stat("Symptom base", tmp.s.effectBase)
+            if (player.in.unlocked) bases += stat("Infecter base", tmp.in.effectBase)
+            if (hasMilestone("f", 6)) bases += stat("Multiplier per Fatality Dimension", tmp.f.multPerFD)
+
+            if (hasUpgrade("s", 31) || player.d.unlocked) auto += throughput("Smell Loss (SU31)", tmp.s)
+            if (hasUpgrade("f", 25)) auto += throughput("More Fatal (FU25)", tmp.d)
+            if (hasUpgrade("f", 187)) auto += throughput("More Exponenter (CVU47)", tmp.f)
+
+            if (player.d.buyables[13].gte(2500)) scaling += stat("Cases Boost softcap start", tmp.d.buyables[13].scStart)
+            if (player.f.total.gte("ee3")) scaling += stat("Fatality Dimension scaling", tmp.f.DimScaling)
+            if (hasMilestone("f", 9)) scaling += stat("Fatality Dimension Boost scaling", tmp.f.buyables[32].scale)
+            if (player.f.buyables[33].gte(100)) scaling += stat("Distant Fatality Multiplier Boost scaling start", tmp.f.buyables[33].distantStart)
+            if (player.f.buyables[33].gte(1e4)) scaling += stat("Social Distant Fatality Multiplier Boost scaling start", tmp.f.buyables[33].sStart)
+            if (player.in.rna?.gte("ee3")) scaling += stat("Immunity exponent", tmp.in.iexp)
+            if (tmp.in.scStart != null && player.in.points.gte(tet10(40)))
+                scaling += stat("Social Distant Infecter scaling start", tet10(tmp.in.scStart))
+            if (tmp.in.qStart != null && player.in.points.gte(tet10(2e7)))
+                scaling += stat("Quarantined Infecter scaling start", tet10(tmp.in.qStart))
+
+            if (ct?.unlocked && tmp.ct) {
+                const owned = id => Array.isArray(ct.upgrades) && ct.upgrades.includes(id)
+                if (owned(22)) scaling += stat("After log exponent", tmp.in.crme)
+                if (owned(145)) scaling += stat("Green exponent", tmp.ct.getGreenExp)
+                if (owned(166)) bases += stat("Anti-Vaxxer base", tmp.ct.getVaxxerBase?.b1) +
+                    stat("Anti-Vaxxer cost base", tmp.ct.getVaxcostBase)
+                if (owned(194)) scaling += stat("Anti-Capped CTNA effect slog", tmp.ct.getAntiCapCTNA) +
+                    stat("Anti-Capped CTNA total effect slog", tmp.ct.aCapCtna)
+                const amount = new Decimal(ct.buyables?.[181] ?? 0)
+                const gain = tmp.ct.buyables?.[181]
+                if (gain && amount.gte(298)) {
+                    scaling += stat("Distant UI Gain scaling start", gain.start)
+                    if (gain.dbase != null) {
+                        const base = new Decimal(gain.dbase)
+                        scaling += row("Distant UI Gain scaling base",
+                            format(base, base.lt(1.001) ? 5 : base.lt(1.01) ? 4 : 3))
                     }
-                ],
-            ]
-        },/*
-        "Cases Representation": { // From AD NG+++
-            content:[
-            "blank",
-            ["raw-html", 
-            function () {
-                if (player.tab == "stat") { 
-                let x = player.points.max(1e-111)
-                let a = "You have "+format(x)+" cases.<br><br>"
-                let p = 6.187e34**3*1e-21
-                let height = slog10(x).floor().div(100)
-                let digits = x.log10().floor().add(1).div(3)
-                let years = digits.div(31556952)
-                let unis = years.div(13.78e9) 
-                let size = formatSize(Decimal.div(1e-21,x.min(p)).root(3))
-                let b = "If every case were the size of SARS-VoC-3, and SARS-VoC-3 is "+size+" in diameter, you would have enough to make a SARS-CoV-2 virus."
-                if (height.gte(8.8e26)) b = "If every 10 in the cases power tower were 1 centimeter tall, the power tower would be "+formatSize(height) + " tall."
-                else if (height.gte(1.71)) b = "If every 10 in the cases power tower were 1 centimeter tall, the power tower would be "+formatSize(height) + " tall (" + heightComp(height) + ")."
-                else if (x.gte(tet10(100))) b = "If every 10 in the cases power tower were 1 centimeter tall, the power tower would be "+formatSize(height) + " tall (" + format(height.div(0.0171)) + "% of your height (if you are 171cm))."
-                else if (years.gte(1e40)) b = "The time needed to finish writing your full cases amount at a rate of 3 digits per second would span " + formatTimeLong(digits)+"."
-                else if (years.gte(1e9)) {
-                    b = "The time needed to finish writing your full cases amount at a rate of 3 digits per second would span "
-                    if (unis.lt(1)) b+= format(unis.mul(100)) + "% of the age of the universe."
-                    else b+= format(unis) + " times the age of the universe."
+                    if (amount.gte(1e4)) scaling += stat("Social Distant UI Gain scaling start", gain.sstart)
                 }
-                else if (years.gte(2022)) b = "If you wanted to finish writing out your cases amount at a rate of 3 digits per second, you would need to start it in " + eventsTime(years)
-                else if (x.gte(Decimal.pow(10,750739887.08))) {b = "If you wrote 3 digits of your cases amount every second since you were born, you would "
-                    if (years.gte(79.3)) b += "be a ghost for " + format(years.sub(79.3).div(years).mul(100)) + "% of the session."
-	                else b += "waste " + format(years.div(0.793)) + "% of your projected average lifespan."
+                if (new Decimal(ct.Advaxxers ?? 0).gte(Decimal.pow(2, 1024)))
+                    scaling += row("Adverse Vaxxer gain softcaps", [owned(575) ? tet10(1.797693e308) :
+                        Decimal.pow(2, 1024), "e55e4", "e5e6", "ee28"].map(x => format(x)).join(", "))
+            }
+            if (layers.uv && new Decimal(player.uv?.buyables?.[101] ?? 0).gte(287))
+                scaling += stat("Distant UnBoosted Virus Multiplier start", tmp.uv?.buyables?.[101]?.distantStart)
+
+            // A loaded save can be displayed before the first simulation tick.
+            const gameTime = player.timePlayed instanceof Decimal ? player.timePlayed : new Decimal(player.timePlayed || 0)
+            const realTime = player.realTimePlayed ?? (gameTime.lt(1e308) ? gameTime.toNumber() : 0)
+            const speed = typeof getGameSpeed === "function" ? getGameSpeed() : new Decimal(1)
+            let timers = row("Real Time Played", formatTime(realTime)) +
+                row("Game Time Played", formatTime(gameTime))
+            if (!speed.eq(1)) timers += row("Current Time Speed", format(speed) + "x")
+            return report("PATHOGEN TELEMETRY & SCALING REPORT",
+                group("TIME PLAYED", timers) +
+                group("CONTAINMENT & STRAIN RESOURCES", resources) +
+                group("PATHOGEN BASELINES", bases) +
+                group("AUTOMATION THROUGHPUT", auto) +
+                group("MUTATION & SCALING THRESHOLDS", scaling))
+        }
+
+        function formatWritingTime(s) {
+            if (s < 60) return format(s) + "s"
+            else if (s < 3600) return formatWhole(Math.floor(s / 60)) + "m " + format(s % 60) + "s"
+            else if (s < 86400) return formatWhole(Math.floor(s / 3600)) + "h " + formatWhole(Math.floor(s / 60) % 60) + "m " + format(s % 60) + "s"
+            else if (s < 31536000) return formatWhole(Math.floor(s / 86400) % 365) + "d " + formatWhole(Math.floor(s / 3600) % 24) + "h " + formatWhole(Math.floor(s / 60) % 60) + "m " + format(s % 60) + "s"
+            else return formatWhole(Math.floor(s / 31536000)) + "y " + formatWhole(Math.floor(s / 86400) % 365) + "d " + formatWhole(Math.floor(s / 3600) % 24) + "h " + formatWhole(Math.floor(s / 60) % 60) + "m " + format(s % 60) + "s"
+        }
+        function verse(x) {
+            const s = slog10(new Decimal(x)).sub(Decimal.log10(9))
+            let verse1 = [2,3,4,5]
+            let verse2 = ["multi","meta","xeno","hyper"]
+            let id = 0;
+                if (s.gte(verse1[verse1.length - 1])) id = verse1.length - 1;
+                else {
+                    while (s.gte(verse1[id])) id++;
+                    if (id > 0) id--;
                 }
-                else if (x.gte("ee5")) b = "If you wrote 3 digits per second, it would take "+formatTime(digits)+" to write down your cases."
-                else if (x.gte(p)) b = "If every case were the size of SARS-VoC-3, and SARS-VoC-3 is 1 Planck Length in diameter, you would have enough to make "+formatComp(x.mul(2.2108845e-105))
-                return a+b
+            let mag = tet10(slog10(x).sub(verse1[id] - 1)).div(1e9)
+            return [mag,verse2[id]]
+        }
+
+        function formatTimeLong(s) {
+            s = new Decimal(s)
+            let years = s.div(31556952)
+            let mlt = verse(years)
+            let arv1 = [1,1e15,1e30,1e45,1e60,1e75,1e90,1e105,1e120,1e135]
+            let arv2 = ["","mega","giga","tera","peta","exa","zetta","yotta","ronna","quetta"]
+            let id = 0;
+                if (mlt[0].gte(arv1[arv1.length - 1])) id = arv1.length - 1;
+                else {
+                    while (mlt[0].gte(arv1[id])) id++;
+                    if (id > 0) id--;
                 }
-            }],
-            ],
-        },
-        "Booster Vaccine Stats": {
-            content:[
-            "blank",
-            ["raw-html", 
-            function () {
-                if (player.tab == "stat") { 
-                    let base = getPointBase()
-                    let bmult = getBaseGain()
-                    let exp = getGainpowSlog()
-                    let cexp = tmp.ct.getBoosterExp
-                    let bgain = slog10(base).mul(bmult)
-                    let bexp = bgain.pow(exp)
-                    let bslog = slogadd(bexp,tmp.ct.getBoosterSlog)
-                    let mult = getGainMultSlog().div(1e9)
-                    let cap = tmp.uv.slogCap
-                let a = "Base cases gain: "+format(base)+" cases/s.<br><br>"
-                let b = "Base cases gain in 'Booster Vaccine' ("+format(bmult)+"x): "+format(bgain)+" cases/s.<br><br>"
-                let c = "Base cases gain in 'Booster Vaccine' with exponents (^"+format(exp)+"):"+format(bexp)+" cases/s.<br><br>"
-                let d = "Base cases gain in 'Booster Vaccine' with exponents and slog adders (+"+format(tmp.ct.getBoosterSlog)+"): "+format(bslog.min(mult.pow(cap).max("ee10")))+" (caps at "+format(mult.pow(cap).max("ee10"))+") cases/s.<br><br>"
-                let e = "Cases gain multiplier after slog: "+format(mult)+"x.<br><br>"
-                let f = "Total cases gain: "+format(bslog.min(mult.pow(cap).max("ee10")).mul(mult))+" cases/s.<br><br>"
-                let g = "Total cases gain with exponents (^"+format(cexp)+"): "+format(bslog.min(mult.pow(cap).max("ee10")).mul(mult).pow(cexp))+" cases/s.<br><br>"
-                let h = "Base gain cap exponent (After slog mult<sup>exp</sup>): "+format(cap)+".<br><br>"
-                return a+b+c+d+e+f+g+h
+            let mverse = arv2[id]+(arv2[id]!=""?"-":"")+mlt[1]
+            if (mlt[1]=="multi") {
+                mverse = arv2[id]
+                if (arv2[id]=="") mverse = "multi"
+            }
+            if (years.gte("6pt9")) return format(slog10(years).pow10().div(9e6)) + " omniverse " + pluralize(slog10(years).pow10().div(9e6),"age","ages")
+            if (years.gte("eee56") && years.lt("eee69")) return format(years.log10().log10().div(1e56)) + " new big " + pluralize(years.log10().log10().div(1e56),"bang","bangs")
+            if (years.gte("ee120") && years.lt("ee129")) return format(years.log10().div(1e120)) + " big " + pluralize(years.log10().div(1e120),"rip","rips")
+            if (years.gte("ee9")) return format(mlt[0].div(arv1[id])) + " " + mverse +"verse " + pluralize(mlt[0].div(arv1[id]),"age","ages")
+            let scale1 = [5.39121e-44,1e-30,1e-27,1e-24,1e-21,1e-18,1e-15,1e-12,1e-9,1e-6,0.001,1,60,3600,86400,31556952,31556952e3,31556952e9,435e15,31556952e40,31556952e100]
+            let scale2 = [" Planck Times"," quectoseconds"," rontoseconds"," yoctoseconds"," zeptoseconds"," attoseconds"," femtoseconds"
+            ," picoseconds"," nanoseconds"," microseconds"," milliseconds"," seconds"," minutes"
+            ," hours", " days", " years", " millenia", " aeons", " universe ages", " degenerate eras", " black hole eras"]
+            let scalesing = [" Planck Time"," quectosecond"," rontosecond"," yoctosecond"," zeptosecond"," attosecond"," femtosecond"
+            ," picosecond"," nanosecond"," microsecond"," millisecond"," second"," minute"
+            ," hour", " day", " year", " millenium", " aeon", " universe age", " degenerate era", " black hole era"]
+            let id2 = 0;
+                if (s.gte(scale1[scale1.length - 1])) id2 = scale1.length - 1;
+                else {
+                    while (s.gte(scale1[id2])) id2++;
+                    if (id2 > 0) id2--;
                 }
-            }],
-            ],
-            unlocked() {return inChallenge("ct",32) == true}
-        },*/
-    },
+            let mag = s.div(scale1[id2])
+            return format(mag) + pluralize(mag,scalesing[id2],scale2[id2])
+        }
+        function pluralize(n,singular,plural,round=false) {
+            n = new Decimal(n)
+            if ((n.eq_tolerance(1,0.0005) || (n.round().eq(1) && round==true && n.gte(1)))) return singular
+            return plural
+        }
+
+        function formatSize(s) {
+            s = new Decimal(s)
+            let uni = s.div(8.8e26)
+            let mlt = verse(uni)
+            let arv1 = [1,1e15,1e30,1e45,1e60,1e75,1e90,1e105,1e120,1e135]
+            let arv2 = ["","mega","giga","tera","peta","exa","zetta","yotta","ronna","quetta"]
+            let arv = 0;
+                if (mlt[0].gte(arv1[arv1.length - 1])) arv = arv1.length - 1;
+                else {
+                    while (mlt[0].gte(arv1[arv])) arv++;
+                    if (arv > 0) arv--;
+                }
+            let mverse = arv2[arv]+(arv2[arv]!=""?"-":"")+mlt[1]
+            if (mlt[1]=="multi") {
+                mverse = arv2[arv]
+                if (arv2[arv]=="") mverse = "multi"
+            }
+            if (uni.gte("6pt9")) return format(slog10(uni).pow10().div(9e6)) + pluralize(slog10(uni).pow10().div(9e6), " omniverse", " omniverses")
+            if (uni.gte("ee9")) return format(mlt[0].div(arv1[arv])) + " " + mverse  + pluralize(mlt[0].div(arv1[arv]), "verse", "verses")
+            let scale1 = [1.616255e-35,1e-30,1e-27,1e-24,1e-21,1e-18,1e-15,1e-12,1e-9,1e-6,0.001,0.01,1,1e3,1e6,1e9,1.495978707e11,9.46e15,8.8e26]
+            let scale2 = [" Planck Lengths"," quectometers"," rontometers"," yoctometers"," zeptometers"," attometers"," femtometers"
+            ," picometers"," nanometers"," micrometers"," millimeters"," centimeters"," meters"," kilometers"
+            ," megameters", " gigameters", " astronomical units", " light-years", " observable universes"]
+            let scalesing = [" Planck Length"," quectometer"," rontometer"," yoctometer"," zeptometer"," attometer"," femtometer"
+            ," picometer"," nanometer"," micrometer"," millimeter"," centimeter"," meter"," kilometer"
+            ," megameter", " gigameter", " astronomical unit", " light-year", " observable universe"]
+            let id = 0;
+                if (s.gte(scale1[scale1.length - 1])) id = scale1.length - 1;
+                else {
+                    while (s.gte(scale1[id])) id++;
+                    if (id > 0) id--;
+                }
+            let mag = s.div(scale1[id])
+            return format(mag) + pluralize(mag,scalesing[id],scale2[id])
+        }
+
+        // A custom height can move the human reference past other units.
+        function closestScale(value, scales) {
+            let best = 0
+            for (let i = 1; i < scales.length; i++) {
+                if (value.gte(scales[i]) && Decimal.gt(scales[i], scales[best])) best = i
+            }
+            return best
+        }
+
+        function heightComp(s, preset) {
+            s = new Decimal(s)
+            let scale1 = [preset.meters,10,93,828,8848,408e3,385e6,tmp.i.requires.mul(preset.meters),1.495978707e11,45e11,14e13
+                ,42e15,2.62062e20,2.4001873e22,2.36518e24]
+            let scale2 = [ " " + preset.name," a house"," the Statue of Liberty"," Burj Khalifa", " Mount Everest", " the distance to ISS", " the distance to the Moon", " the total human height if everyone were as tall as " + preset.name, " the distance to the Sun", " the distance to Neptune", " the farthest distance from Sedna", " the distance to Proxima Centauri"
+            ," the distance to the center of the Milky Way"," the distance to Andromeda"," the distance to the Great Attractor"]
+            const id = closestScale(s, scale1)
+            return format(s.div(scale1[id])) + " times as tall as" + scale2[id]
+        }
+
+        function formatComp(s, preset) { // SARS-CoV-2 radius: 50 nm, Volume = 4/3(πr^3) = 5.23598e-22 m^3, 523,598 nm^3
+            s = new Decimal(s)
+            // Scale the original 62-liter model uniformly in three dimensions.
+            const modelVolume = 0.062 * (preset.meters / statHeightPresets[0].meters) ** 3
+            let scale1 = [5.23598e-22,9e-17,6.2e-11,3.555e-6,4.73176e-4,modelVolume,2.5e3,4.1887902e12,1.08e21,1.53e24,1.41e27,1.4017341e37,6.7742e60,4e80,"e10310"]
+            let scale2 = [" SARS-CoV-2 viruses."," red blood cells.", " grains of sand.", " teaspoons.", " infectant bottles.", " human models as tall as " + preset.name + "."," Olympic-sized swimming pools."," Chicxulub asteroids."," Earths."
+            ," Jupiters."," Suns."," Stephenson 2-18s."," Milky Ways."," observable universes.", " symptom-verses."]
+            const id = closestScale(s, scale1)
+            return format(s.div(scale1[id])) + scale2[id]
+        }
+
+        function eventsTime(years) { // From AD NG+++
+            const s = new Decimal(years)
+            let thisYear = new Date().getFullYear()
+            let bc = s.sub(thisYear)
+            let dates = [5388e5, 2521e5, 2013e5, 145e6, 66e6, 5.332e6, 3.5e6,  2.58e6, 7.81e5, 3.15e5,
+                2.5e5,   1.95e5, 1.6e5,  1.25e5, 7e4,
+                6.7e4,   5e4,   4.5e4,  4e4,   3.5e4,
+                3.3e4,   3.1e4,  2.9e4,  2.8e4,  2e4,
+                1.6e4,   1.5e4,  1.4e4,  11600, 1e4,
+                8e3,    6e3,   5e3,   4e3,   3200,
+                3000,   2600,  2500,  2300,  1800,
+                1400,   1175,  800,   753,   653,
+                539,    356,   200,   4,     0]
+            let events = ["Cambrian Period","Triassic Period","Jurassic Period","Cretaceous Period","Cretaceous–Paleogene extinction event (Chicxulub impact)","start of Pliocene epoch", "birthdate of Lucy (typical Australopithicus afarensis female)", "Quaternary period", "Calabrian age", "Homo sapiens",
+            "Homo neanderthalensis", "emergence of anatomically modern humans", "Homo sapiens idaltu", "peak of Eemian interglacial period", "earliest abstract/symbolic art",
+            "Upper Paleolithic", "Late Stone Age", "European early modern humans", "first human settlement", "oldest known figurative art",
+            "oldest known domesticated dog", "Last Glacial Maximum", "oldest ovens", "oldest known twisted rope", "oldest human permanent settlement (hamlet considering built of rocks and of mammoth bones)",
+            "rise of Kerberan culture", "colonization of North America", "domestication of the pig", "prehistoric warfare", "Holocene",
+            "death of other human breeds", "agricultural revolution", "farmers arrived in Europe", "first metal tools", "first horse",
+            "Sumerian cuneiform writing system", "union of Egypt", "rise of Maya", "extinction of mammoths", "rise of Akkadian Empire",
+            "first alphabetic writing", "rise of Olmec civilization", "end of bronze age", "rise of Greek city-states", "rise of Rome",
+            "rise of Persian Empire", "fall of Babylonian Empire", "birth of Alexander the Great", "first paper", "birth of Jesus Christ"]
+            let index = 0
+            for (var i = 0; i < dates.length; i++){
+                if (bc.gt(dates[i])) {
+                    index = i
+                    break
+                }
+            }
+            return format(bc) + " BCE (" + format(bc.sub(dates[index])) + " years before the " + events[index] + ').'
+        }
+
+        function cases() {
+            if (player.tab !== "stat") return ""
+            const preset = statHeightReference()
+            if (!preset) return report("CASES REPRESENTATION",
+                group("CUSTOM HEIGHT", "Enter a height of at least " + formatWhole(1) + " cm and less than " + formatWhole(1000) + " cm."))
+            let x = player.points.max(1e-111)
+            const highlight = value => '<span class="plague-stat-val">' + value + '</span>'
+            const count = "You have " + highlight(format(x)) + " cases."
+            let p = 6.187e34**3*1e-21
+            let height = slog10(x).floor().div(100)
+            const rate = 3
+            const rateText = formatWhole(rate) + " digits"
+            let digits = x.log10().floor().add(1).div(rate)
+            let years = digits.div(31556952)
+            let unis = years.div(13.78e9)
+            let size = formatSize(Decimal.div(1e-21,x.min(p)).root(3))
+            let b = "If every case were the size of SARS-VoC-3, and SARS-VoC-3 is "+highlight(size)+" in diameter, you would have enough to make a SARS-CoV-2 virus."
+            if (height.gte(preset.meters) || x.gte(tet10(100))) {
+                b = "If every " + formatWhole(10) + " in the cases power tower were " + formatWhole(1) +
+                    " centimeter tall, the power tower would be " + highlight(formatSize(height)) + " tall"
+                if (height.gte(8.8e26)) b += "."
+                else if (height.gte(preset.meters)) b += " (" + highlight(heightComp(height, preset)) + ")."
+                else b += " (" + highlight(format(height.div(preset.meters).mul(100))) + "% of the height of " + preset.name + ")."
+            }
+            else if (years.gte(1e9)) {
+                b = "The time needed to finish writing your full cases amount at a rate of " + rateText + " per second would span "
+                if (years.gte(1e40)) b += highlight(formatTimeLong(digits)) + "."
+                else if (unis.lt(1)) b+= highlight(format(unis.mul(100))) + "% of the age of the universe."
+                else b+= highlight(format(unis)) + " times the age of the universe."
+            }
+            else if (years.gte(2022)) b = "If you wanted to finish writing out your cases amount at a rate of " + rateText + " per second, you would need to start it in " + highlight(eventsTime(years))
+            else if (x.gte(Decimal.pow(10,750739887.08))) {b = "If you wrote " + rateText + " of your cases amount every second since you were born, you would "
+                if (years.gte(79.3)) b += "be a ghost for " + highlight(format(years.sub(79.3).div(years).mul(100))) + "% of the session."
+                else b += "waste " + highlight(format(years.div(0.793))) + "% of your projected average lifespan."
+            }
+            else if (x.gte("ee5")) b = "If you wrote " + rateText + " per second, it would take "+highlight(formatWritingTime(digits))+" to write down your cases."
+            else if (x.gte(p)) b = "If every case were the size of SARS-VoC-3, and SARS-VoC-3 is " + formatWhole(1) + " Planck Length in diameter, you would have enough to make "+highlight(formatComp(x.mul(2.2108845e-105), preset))
+            return report("CASES REPRESENTATION",
+                group("CASE COUNT", count + (preset.cm ? row("Reference", preset.name + " · " + formatHeightCm(preset.cm) + " cm") : "")) +
+                group("SCALE COMPARISON", b))
+        }
+        function boosterUnlocked() {
+            return Boolean(layers.ct && layers.uv && player.ct && inChallenge("ct", 32))
+        }
+        function booster() {
+            if (player.tab !== "stat" || !boosterUnlocked()) return ""
+            if (tmp.ct?.getBoosterExp == null || tmp.ct.getBoosterSlog == null || tmp.uv?.slogCap == null ||
+                typeof getPointBase !== "function" || typeof getBaseGain !== "function" ||
+                typeof getGainpowSlog !== "function" || typeof getGainMultSlog !== "function" ||
+                typeof slogadd !== "function") return report("BOOSTER VACCINE STATS",
+                    group("CASES PER SECOND", "Booster data unavailable."))
+            const base = getPointBase(), factor = getBaseGain(), exponent = getGainpowSlog()
+            const gain = slog10(base).mul(factor), raised = gain.pow(exponent)
+            const multiplier = getGainMultSlog().div(1e9)
+            const cap = multiplier.pow(tmp.uv.slogCap).max("ee10")
+            const capped = slogadd(raised, tmp.ct.getBoosterSlog).min(cap)
+            const total = capped.mul(multiplier)
+            return report("BOOSTER VACCINE STATS", group("CASES PER SECOND",
+                stat("Base gain", base) + stat("Booster Vaccine (×" + format(factor) + ")", gain) +
+                stat("After exponent (^" + format(exponent) + ")", raised) +
+                stat("After slog adder (+" + format(tmp.ct.getBoosterSlog) + ")", capped) +
+                stat("Base gain cap", cap) + stat("Base gain cap exponent", tmp.uv.slogCap) +
+                row("After-slog multiplier", format(multiplier) + "×") + stat("Total gain", total) +
+                stat("Final gain (^" + format(tmp.ct.getBoosterExp) + ")", displayRate(total.pow(tmp.ct.getBoosterExp)))))
+        }
+        return {
+            "Main": { content: ["blank", ["raw-html", main]] },
+            "Cases Representation": { content: [
+                "blank",
+                ["drop-down", ["heightPreset", statHeightGroups, "Comparison reference"]],
+                function () {
+                    if (player.stat.heightPreset !== customHeightId) return "blank"
+                    return ["column", [
+                        ["raw-html", '<label for="input-stat-customName">Your name</label>'],
+                        ["text-input", "customName"],
+                        ["raw-html", '<label for="input-stat-customHeightCm">Height (cm)</label>'],
+                        ["text-input", "customHeightCm"],
+                    ]]
+                },
+                ["raw-html", cases],
+            ] },
+            "Booster Vaccine Stats": {
+                content: ["blank", ["raw-html", booster]],
+                unlocked: boosterUnlocked
+            }
+        }
+    })(),
 });
 
 
@@ -8138,9 +8519,9 @@ addLayer("a", {
         },
         16: {
             name: "World Infected",
-            tooltip() { return "Get " + formatWhole(7.8e9) + " cases. Reward: 1 AP." },
+            tooltip() { return "Get " + formatWhole(tmp.i.requires) + " cases. Reward: 1 AP." },
             done() {
-                return player.points.gte(7.8e9)
+                return player.points.gte(tmp.i.requires)
             },
             onComplete() {
                 addPoints("a", 1)
@@ -8537,9 +8918,9 @@ addLayer("a", {
         },
         83: {
             name: "E-World Quarantine",
-            tooltip() {return "Get "+format("e78e8")+" cases in Quarantine. Reward: 8 AP."},
+            tooltip() {return "Get "+format(tmp.i.requires.pow10())+" cases in Quarantine. Reward: 8 AP."},
             done() {
-                return player.e.inC && player.points.gte("e7.8e9")
+                return player.e.inC && player.points.gte(tmp.i.requires.pow10())
             },
             onComplete() {
                 addPoints("a",8)
@@ -9274,9 +9655,9 @@ addLayer("a", {
         },
         204: {
             name: "World In'F'ected",
-            tooltip() {return "Get "+format(tet10(7.8e9))+" cases. Reward: 100 AP, AP boosts cases gain after slog."},
+            tooltip() {return "Get "+format(tet10(tmp.i.requires))+" cases. Reward: 100 AP, AP boosts cases gain after slog."},
             done() {
-                return player.points.gte(tet10(7.8e9))
+                return player.points.gte(tet10(tmp.i.requires))
             },
             onComplete() {
                 addPoints("a",100)
@@ -9304,9 +9685,9 @@ addLayer("a", {
         },
         211: {
             name: "F-World Vaccination",
-            tooltip() {return "Get "+format(tet10(7.8e9))+" cases in Vaccination. Reward: 100 AP."},
+            tooltip() {return "Get "+format(tet10(tmp.i.requires))+" cases in Vaccination. Reward: 100 AP."},
             done() {
-                return player.points.gte(tet10(78e8)) && player.ct.inC
+                return player.points.gte(tet10(tmp.i.requires)) && player.ct.inC
             },
             onComplete() {
                 addPoints("a",100)

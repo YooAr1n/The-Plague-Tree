@@ -185,7 +185,7 @@ function addPoints(layer, gain) {
 }
 
 function generatePoints(layer, diff) {
-	addPoints(layer, tmp[layer].resetGain.times(diff))
+	addPoints(layer, tmp[layer].resetGain.times(getGameSpeed()).times(diff))
 }
 
 function doReset(layer, force=false) {
@@ -393,7 +393,48 @@ function cacheFeatureLayers() {
 	}
 }
 
-function gameLoop(diff) {
+const baseGameSpeed = new Decimal(1)
+function normalizeDevSpeed(p) {
+	if (p.devSpeed == null) return
+	const speed = p.devSpeed instanceof Decimal ? p.devSpeed : new Decimal(p.devSpeed)
+	if (!speed.gt(0) || !Number.isFinite(speed.mag) || !Number.isFinite(speed.layer)) p.devSpeed = null
+	else if (speed !== p.devSpeed) p.devSpeed = speed
+}
+
+function getGameSpeed() {
+	if (!player || player.devSpeed == null) return baseGameSpeed
+	normalizeDevSpeed(player)
+	return player.devSpeed ? baseGameSpeed.mul(player.devSpeed) : baseGameSpeed
+}
+
+// Production formulas use game seconds. Sampled growth and reset timers use real seconds.
+function displayRate(rate) {
+	return options.gameTimeRates ? rate : Decimal.mul(rate, getGameSpeed())
+}
+
+function displayMeasuredRate(rate) {
+	return options.gameTimeRates ? Decimal.div(rate, getGameSpeed()) : rate
+}
+
+// Intervals are stored in game seconds. Keep tiny durations in seconds
+// so the selected notation can show their full exponent.
+function formatGameInterval(seconds) {
+	const duration = options.gameTimeRates ? seconds : Decimal.div(seconds, getGameSpeed())
+	return formatTime(duration, duration.eq(1) ? 0 : 3)
+}
+
+// Normalize fresh and legacy players before the first tick or snapshot.
+function ensurePlayerTimes(p) {
+	normalizeDevSpeed(p)
+	if (!(p.timePlayed instanceof Decimal)) p.timePlayed = new Decimal(p.timePlayed || 0)
+	if (p.realTimePlayed == null) {
+		const elapsed = p.timePlayed.lt(1e308) ? p.timePlayed.toNumber() : 0
+		if (p.__ob__ && typeof Vue !== "undefined") Vue.set(p, "realTimePlayed", elapsed)
+		else p.realTimePlayed = elapsed
+	}
+}
+
+function gameLoop(diff, trueDiff = diff) {
 	const doAutoUpg = due("autoUpgrade", 50)
 
 	if (isEndgame() || tmp.gameEnded){
@@ -401,9 +442,9 @@ function gameLoop(diff) {
 		clearParticles()
 	}
 
-	if (isNaN(diff) || diff < 0) diff = 0
+	if (!Number.isFinite(diff) || diff < 0) diff = 0
 	if (tmp.gameEnded && !player.keepGoing) {
-		diff = 0
+		diff = trueDiff = 0
 		//player.tab = "tmp.gameEnded"
 		clearParticles()
 	}
@@ -413,8 +454,12 @@ function gameLoop(diff) {
 		if(diff > limit)
 			diff = limit
 	}
-	addTime(diff)
-	player.points = player.points.add(tmp.pointGen.times(diff)).max(0)
+	ensurePlayerTimes(player)
+	const speed = getGameSpeed()
+	const gameDiff = speed.mul(diff)
+	if (Number.isFinite(trueDiff) && trueDiff > 0) player.realTimePlayed += trueDiff
+	player.timePlayed = player.timePlayed.add(gameDiff)
+	player.points = player.points.add(tmp.pointGen.times(speed).times(diff)).max(0)
 
 	for (let x = 0; x <= maxRow; x++){
 		const row = TREE_LAYERS[x]
@@ -422,7 +467,7 @@ function gameLoop(diff) {
 			const layer = row[i]
 			player[layer].resetTime += diff
 			if (tmp[layer].passiveGeneration) generatePoints(layer, diff*tmp[layer].passiveGeneration);
-			if (layers[layer].update) layers[layer].update(diff);
+			if (layers[layer].update) layers[layer].update(gameDiff);
 		}
 	}
 
@@ -432,7 +477,7 @@ function gameLoop(diff) {
 			const layer = row[i]
 			player[layer].resetTime += diff
 			if (tmp[layer].passiveGeneration) generatePoints(layer, diff*tmp[layer].passiveGeneration);
-			if (layers[layer].update) layers[layer].update(diff);
+			if (layers[layer].update) layers[layer].update(gameDiff);
 		}
 	}	
 
@@ -510,8 +555,9 @@ function tick() {
 
 	try {
 		let now = Date.now()
-		let diff = (now - player.time) / 1e3
-		let trueDiff = diff
+		const elapsed = (now - player.time) / 1e3
+		const trueDiff = Number.isFinite(elapsed) ? Math.max(0, elapsed) : 0
+		let diff = trueDiff
 		if (player.offTime !== undefined) {
 			if (player.offTime.remain > modInfo.offlineLimit * 3600) player.offTime.remain = modInfo.offlineLimit * 3600
 			if (player.offTime.remain > 0) {
@@ -521,7 +567,6 @@ function tick() {
 			}
 			if (!options.offlineProd || player.offTime.remain <= 0) player.offTime = undefined
 		}
-		if (player.devSpeed) diff *= player.devSpeed
 		player.time = now
 		if (needCanvasUpdate){ resizeCanvas();
 			needCanvasUpdate = false;
@@ -536,7 +581,7 @@ function tick() {
 		updateOomps(diff);
 		if (due("width", 100)) updateWidth()
 		updateTabFormats()   // showTab/showNavTab still call it immediately
-		gameLoop(diff)
+		gameLoop(diff, trueDiff)
 		if (due("nan", 250)) fixNaNs()                   // full-player scan, no need for it every frame
 		adjustPopupTime(trueDiff)
 		updateParticles(trueDiff)

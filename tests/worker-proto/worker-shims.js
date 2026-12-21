@@ -22,7 +22,11 @@
       getOptions = () => vm.runInContext('options', g)
       modId = () => vm.runInContext('getModID()', g)
     } else {
-      loadScript = file => importScripts('../../' + file + self.location.search)
+      // Use the same cache key for game.js on both sides of the worker boundary.
+      loadScript = file => {
+        const query = file === 'js/game.js' && init.gameQuery?.startsWith('?') ? init.gameQuery : self.location.search
+        importScripts('../../' + file + query)
+      }
       getOptions = () => options
       modId = () => getModID()
     }
@@ -72,6 +76,9 @@
     })
     viewport(init.viewport)
     for (const file of scripts) loadScript(file)
+    // Before loading a player, getGameSpeed() returns the unmodified base.
+    if (init.pageBaseSpeed != null && g.getGameSpeed().toString() !== init.pageBaseSpeed)
+      throw Error('Worker and page loaded different base game speeds')
     for (const file of queued) loadScript(file)
     g.loadVue = noop
     g.resizeCanvas = () => events.push({ type: 'canvas' })

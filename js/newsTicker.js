@@ -104,11 +104,11 @@
 		// Cases
 		n(() => "Patient zero has been identified. He is not cooperating.", () => player.points.lt(100)),
 		n(() => "Health officials confirm " + formatWhole(player.points) + " cases and counting.", () => canGenPoints()),
-		n(() => "Health officials estimate " + format(tmp.pointGen) + " new cases per second. They stopped estimating shortly after.", () => canGenPoints()),
+		n(() => "Health officials estimate " + format(displayRate(tmp.pointGen)) + " new cases per second. They stopped estimating shortly after.", () => canGenPoints()),
 		n(() => "Case numbers now exceed the number of people who can spell 'Cirus' correctly.", () => player.points.gte(1e3)),
 		n(() => "Local hospital runs out of beds, then floors, then hallways.", () => player.points.gte(1e6)),
 		n(() => "Cases surpass the population of a large city. Authorities politely request that it stops.", () => player.points.gte(1e7)),
-		n(() => "More cases than humans on Earth. Re-infection is being 'investigated.'", () => player.points.gte(8e9)),
+		n(() => "More cases than humans on Earth. Re-infection is being 'investigated.'", () => player.points.gte(tmp.i.requires)),
 		n(() => "Cases now exceed the number of atoms in a grain of sand. Sand has filed a complaint.", () => player.points.gte(1e20)),
 		n(() => "Scientists stop counting cases and begin counting orders of magnitude of regret.", () => player.points.gte(1e50)),
 		n(() => "Cases exceed the number of atoms in the observable universe. The universe has asked for a refund.", () => player.points.gte(1e80)),

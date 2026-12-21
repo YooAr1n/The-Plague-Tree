@@ -6,8 +6,8 @@ let modInfo = {
 	modFiles: ["layers.js", "tree.js"],
     allowSmall: true,
 
-	discordName: "",
-	discordLink: "",
+	discordName: "The Plague Tree Discord",
+	discordLink: "https://discord.gg/C6RYUX9zqw",
 	initialStartPoints: new Decimal (1), // Used for hard resets and new players
 	offlineLimit: 1,  // In hours
 }
@@ -383,8 +383,10 @@ function addedPlayerData() { return {
 // Display extra things at the top of the page
 var displayThings = [
     function(){
-        let x = getUndulatingColor()
-		let a = "Current endgame: "+colorText("h2", x,format("eeeee6e15"))+" cases in 'Booster Vaccine' (v0.6.25)"
+        const target = format("eeeee6e15")
+        const rainbow = (options.theme || "plague") === "plague" ? "" : ' style="--endgame-color:' + getUndulatingColor() + '"'
+        const number = '<h2 class="endgame-target"' + rainbow + '>' + target + '</h2>'
+		let a = "Current endgame: "+number+" cases in 'Booster Vaccine' (v0.6.25)"
         let b = ""//inChallenge("ct",32)?"<br>'Booster Vaccine' progress: "+format(slog10(player.points.max(1)).div(Decimal.dNumberMax.log10()).mul(100))+"%":""
         
 		return a + b + (options.autosave ? "" : ". Warning: autosave is off")

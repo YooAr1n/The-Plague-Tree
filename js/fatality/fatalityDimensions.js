@@ -133,7 +133,7 @@ function makeFatalityDim(id, c) {
             if (player.tab != "f" || player.subtabs.f.mainTabs != "Dimensions") return
             const t = tmp.f.buyables[id]
             return desc + "\nCost: " + format(t.cost) + " fatality\nMultiplier: x" + format(t.effect) +
-                "\nProduction: " + format(t.gain) + "/s" +
+                "\nProduction: " + format(displayRate(t.gain)) + "/s" +
                 "\nAmount: " + formatWhole(t.total) + "(" + formatWhole(t.bought) + ")"
         },
         unlocked,

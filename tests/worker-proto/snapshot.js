@@ -11,7 +11,37 @@
     }
   }
   const fields = names => names.split(' ')
-  const globalPlayer = fields('points tab navTab keepGoing time timePlayed timePlayedReset devSpeed offTime lastSave')
+  const referenceFields = fields('heightPreset customName customHeightCm')
+  PT.referenceFields = stat => pick(stat, referenceFields)
+  PT.progressPlayer = (player, reference) => {
+    if (!reference || referenceFields.every(key => player.stat[key] === reference[key])) return player
+    return { ...player, stat: { ...player.stat, ...reference } }
+  }
+  PT.encodeRecord = data => btoa(unescape(encodeURIComponent(JSON.stringify(data))))
+  // Keep the original top-level player shape and JSON.parse(atob(...)) format.
+  PT.encodeExport = (player, options) => btoa(JSON.stringify(options ? { ...player, __plagueOptions: options } : player)
+    .replace(/[^\x00-\x7f]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')))
+  PT.decodeExport = (raw, defaults) => {
+    // The replay and standalone worker also accept an already decoded player.
+    const player = typeof raw === 'string' ? JSON.parse(atob(raw)) : structuredClone(raw)
+    if (!player || typeof player !== 'object' || Array.isArray(player)) throw Error('Invalid player')
+    const saved = player.__plagueOptions
+    delete player.__plagueOptions
+    let settings
+    if (saved !== undefined) {
+      if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw Error('Invalid options')
+      settings = defaults
+      for (const key of Object.keys(defaults)) {
+        if (!Object.hasOwn(saved, key)) continue
+        if (typeof saved[key] !== typeof defaults[key]) throw Error('Invalid option: ' + key)
+        settings[key] = saved[key]
+      }
+    }
+    if (player.stat && player.stat.customHeightCm == null && player.stat.customHeight != null)
+      player.stat.customHeightCm = String(player.stat.customHeight)
+    return { player, settings }
+  }
+  const globalPlayer = fields('points tab navTab keepGoing time timePlayed realTimePlayed timePlayedReset devSpeed offTime lastSave')
   const globalTmp = fields('gameEnded scrolled backgroundStyle displayThings')
   const otherFields = fields('oomps oompsMag splitScreen screenWidth screenHeight')
   const treeFields = fields('symbol layerShown color notify prestigeNotify trueGlowColor nodeStyle branches image')
@@ -56,6 +86,7 @@
 
   PT.project = function (engine) {
     const { player: p, tmp: t } = engine.g, D = engine.g.Decimal
+    engine.g.ensurePlayerTimes(p)
     const player = pick(p, globalPlayer), tmp = pick(t, globalTmp)
     player.subtabs = {}
     // Always emit pointGen as a Decimal, so compile()/write() pack its exact
@@ -119,6 +150,7 @@
         }
       }
     }
+    if (p.stat) Object.assign(player.stat ||= {}, PT.referenceFields(p.stat))
     return { player, tmp, tree, options: pick(engine.getOptions(), ['notation', 'customAlphabet', 'theme', 'forceOneTab']),
       popups: engine.g.activePopups, particles: engine.g.particles }
   }
@@ -152,6 +184,7 @@
     watch(() => g.player)
     watch(() => g.tmp)
     watch(() => Object.hasOwn(p, 'lastSave'))
+    watch(() => p.devSpeed !== undefined)
     watch(() => p.tab)
     watch(() => p.navTab)
     watch(() => p.subtabs)

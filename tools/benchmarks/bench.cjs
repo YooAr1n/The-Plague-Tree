@@ -97,6 +97,25 @@ function normalizedEnvironment(profile, telemetry, raw) {
   const mir4 = (telemetry?.mir4 || []).map(x=>({identity:x.identity,version:x.version,processCount:x.processTree?.processCount || 0})).sort((a,b)=>`${a.identity}${a.version}`.localeCompare(`${b.identity}${b.version}`));
   return { profile, os:environment.os || process.platform, processorCount:environment.processorCount || null, node:environment.node || process.version, browser:browser.product || null, browserUserAgent:browser.userAgent || null, browserArgs:raw?.conditions?.effectiveBrowserArgs||null, viewport:raw?.page?.viewport ? {width:raw.page.viewport.innerWidth,height:raw.page.viewport.innerHeight,dpr:raw.page.viewport.devicePixelRatio,zoom:raw.page.viewport.visualScale} : null, headed:Boolean(raw?.conditions?.headed), mir4 };
 }
+// Readable per-run summary: top worker functions, then updateTemp time per layer.
+function workerReport(raw) {
+  const lines = [`Top worker functions by self time (${raw.workerProfile.seconds.toFixed(1)}s CPU profile)`];
+  for (const f of raw.workerProfile.functions) lines.push(`${f.selfMsPerSecond.toFixed(2).padStart(8)} ms/s  ${f.name}  ${f.file}:${f.line}`);
+  const attrib = raw.workerDiagnostic?.updateTempAttribution, seconds = raw.diagnostic.seconds, layers = {};
+  for (const group of ['adaptiveByLayer', 'visibleByLayer', 'textByLayer']) {
+    for (const [id, b] of Object.entries(attrib?.[group] || {})) {
+      const row = layers[id] ||= { ms: 0, entries: 0, unchanged: 0 };
+      row.ms += b.exclusiveMs; row.entries += b.entries; row.unchanged += b.unchangedWrites || 0;
+    }
+  }
+  lines.push('', `updateTemp per layer (${seconds}s instrumented window)`);
+  for (const [id, r] of Object.entries(layers).sort((a, b) => b[1].ms - a[1].ms)) {
+    lines.push(`${(r.ms / seconds).toFixed(2).padStart(8)} ms/s  ${id}  ${Math.round(r.entries / seconds)} entries/s  ${Math.round(r.unchanged / seconds)} unchanged writes/s`);
+  }
+  lines.push('', 'Shared temp lists (all layers)');
+  for (const [name, b] of Object.entries(attrib?.tempLists || {})) lines.push(`${(b.exclusiveMs / seconds).toFixed(2).padStart(8)} ms/s  ${name}`);
+  return lines.join('\n') + '\n';
+}
 async function runOne(workloadId, profile, options = {}) {
   if (!PROFILES.includes(profile)) fail('Use --profile isolated or --profile concurrent-mir4.');
   const baseWorkload = workloads.workloads[workloadId]; if (!baseWorkload) fail(`Unknown workload '${workloadId}'.`);
@@ -121,6 +140,7 @@ async function runOne(workloadId, profile, options = {}) {
     await waitChild(wrapper,(workload.warmupSeconds+(options.sampleSeconds||workload.sampleSeconds)+workload.diagnosticSeconds+180)*1000,'Profiler wrapper');
     executionStatus='completed';
     raw=JSON.parse(fs.readFileSync(rawPath,'utf8'));
+    if(raw.worker!==(process.env.PT_BENCH_WORKER==='1')) fail('Profiler worker mode does not match the request.');
   } catch (error) { failure=error.message; if(/crash|DevTools|browser process/i.test(failure))executionStatus='browser-crashed'; }
   finally {
     fs.writeFileSync(stopPath,'stop');
@@ -129,19 +149,22 @@ async function runOne(workloadId, profile, options = {}) {
   }
   if (raw && rawPath && fs.existsSync(rawPath)) { /* wrapper output is immutable raw evidence */ }
   const fixtureFingerprint=workload.fixture?workload.fixtureSha256.toLowerCase():sha256('The-Plague-Tree:fresh-default-player:no-stored-save:v1');
-  const workSpec={manifestVersion:workloads.manifestVersion,workload,fixtureFingerprint,sourceHashes:raw?.sourceState?.hashes||null,harness:harnessHashes(__dirname,HARNESS_FILES)};
+  const workSpec={manifestVersion:workloads.manifestVersion,workload,...(process.env.PT_BENCH_WORKER==='1'?{worker:true}:{}),fixtureFingerprint,sourceHashes:raw?.sourceState?.hashes||null,harness:harnessHashes(__dirname,HARNESS_FILES)};
   const environmentSpec=normalizedEnvironment(profile,telemetry,raw);
   const record={schema:1,attemptId:attempt,createdUtc:new Date().toISOString(),executionStatus,validity:'INVALID',environmentProfile:profile,workloadId,workloadFingerprint:fingerprint(workSpec),environmentFingerprint:fingerprint(environmentSpec),fixtureFingerprint,workload,environment:environmentSpec,rawProfilerResult:raw,hostTelemetry:telemetry,validation:{status:'PENDING',reasons:[],stability:null},comparison:null,failure,artifactPaths:[rawPath,telemetryPath,envelopePath]};
   const result=classifyEnvelope(record); record.validity=result.status;record.validation={status:result.status,reasons:result.reasons,stability:null};
   if(!telemetry || telemetry.complete!==true) record.validity='INVALID';
   record.validation.status=record.validity;
   verifyEnvelope(record); atomicJson(envelopePath,record);
+  if(raw?.workerProfile){const reportPath=path.join(OUT,`${attempt}.worker-top.txt`);fs.writeFileSync(reportPath,workerReport(raw));process.stdout.write(`Worker hotspots: ${reportPath}\n`);}
   process.stdout.write(`Attempt ${attempt}: ${record.validity}; ${result.reasons.join(', ') || 'telemetry complete'}. Evidence: ${envelopePath}\n`);
   return record;
 }
 async function main() {
   const command=args[0];
-  if(command==='--help'||!command){process.stdout.write('Usage:\n  node tools/benchmarks/bench.cjs validate\n  node tools/benchmarks/bench.cjs edge-smoke\n  node tools/benchmarks/bench.cjs run <workload> --profile <isolated|concurrent-mir4> [--browser <exe>] [--headed|--headless] [--warmup n --sample n --diagnostic n]\n  node tools/benchmarks/bench.cjs campaign <workload> --profile <isolated|concurrent-mir4> [--browser <exe>] [--headed|--headless] [--repetitions 8]\n  node tools/benchmarks/bench.cjs summary <campaign.json>\n  node tools/benchmarks/bench.cjs compare <baseline.json> <current.json>\n');return;}
+  // Always set it, so a value left in the shell cannot change the mode.
+  process.env.PT_BENCH_WORKER = flag('--worker') ? '1' : '0';
+  if(command==='--help'||!command){process.stdout.write('Usage:\n  node tools/benchmarks/bench.cjs validate\n  node tools/benchmarks/bench.cjs edge-smoke\n  node tools/benchmarks/bench.cjs run <workload> --profile <isolated|concurrent-mir4> [--browser <exe>] [--headed|--headless] [--worker] [--warmup n --sample n --diagnostic n]\n  node tools/benchmarks/bench.cjs campaign <workload> --profile <isolated|concurrent-mir4> [--browser <exe>] [--headed|--headless] [--worker] [--repetitions 8]\n  node tools/benchmarks/bench.cjs summary <campaign.json>\n  node tools/benchmarks/bench.cjs compare <baseline.json> <current.json>\n');return;}
   if(command==='validate') {
     const commands=[
       [process.execPath,['--test',path.join(__dirname,'metrics.test.cjs'),path.join(__dirname,'cohort.test.cjs'),path.join(__dirname,'host-tree.test.cjs'),path.join(__dirname,'runner.test.cjs'),path.join(TOOLS,'Test-UpdateScheduler.cjs')],'Node validity, cohort contract, process-tree attribution, runner ownership and scheduler regression tests'],

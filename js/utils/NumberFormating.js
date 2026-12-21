@@ -226,13 +226,40 @@
     }
 
     const custom = notation === "Custom" ? CustomNotation.read(options.customAlphabet) : null;
-    const key = `${notation}|${precision}|${small ? 1 : 0}|${decimalCacheKey(dec)}` +
-      (custom ? "|" + CustomNotation.revision : "");
+    const customRev = custom ? CustomNotation.revision : 0;
+
+    if (decimalIn instanceof Decimal && typeof precision === "number") {
+      const { sign, layer, mag } = dec;
+      magnitude[0] = mag;
+      const hash = words[0] ^ words[1] ^ (layer * 31 + sign * 17 + precision * 7 + (small ? 3 : 0) + customRev * 13);
+      const index = Math.imul(hash, 0x9e3779b1) >>> 23;
+      const hit = scientificCache[index];
+      if (hit && hit.notation === notation && hit.customRev === customRev &&
+          Object.is(hit.mag, mag) && Object.is(hit.layer, layer) &&
+          Object.is(hit.sign, sign) && hit.precision === precision && hit.small === small) return hit.text;
+      let text;
+      if (!small && dec.abs().lt(0.0001)) text = regularFormat(dec, precision);
+      else if (notation === "Blind") text = "";
+      else if (notation === "YesNo") text = dec.eq(dZero) ? "NO" : "YES";
+      else if (notation === "Korean") text = formatKorean(dec, precision);
+      else if (notation.includes("Logarithm")) text = formatLog(dec, precision, notation);
+      else if (notation.includes("Scientific") || notation.includes("Engineering")) text = formatSciEng(dec, precision, notation);
+      else if (notation === "Standard") text = formatStandard(dec, precision, "short");
+      else if (notation === "Standard (Long Scale)") text = formatStandard(dec, precision, "long");
+      else if (notation === "Letters") text = formatLetters(dec, precision, letters);
+      else if (custom) text = formatLetters(dec, precision, custom.config);
+      else if (notation === "Cancer") text = formatLetters(dec, precision, emoji);
+      else text = formatSciEng(dec, precision, "Scientific");
+      scientificCache[index] = { notation, customRev, sign, layer, mag, precision, small, text };
+      return text;
+    }
+
+    const key = `${notation}|${precision}|${small ? 1 : 0}|${decimalCacheKey(dec)}|${customRev}`;
     const cached = cacheGet(formatCache, key);
     if (cached !== undefined) return cached;
 
     let out;
-    if (!small && dec.abs().lt(0.0001)) out = regularFormat(dec, precision); // tiny numbers shown as 0 unless small numbers are allowed
+    if (!small && dec.abs().lt(0.0001)) out = regularFormat(dec, precision);
     else if (notation === "Blind") out = "";
     else if (notation === "YesNo") out = dec.eq(dZero) ? "NO" : "YES";
     else if (notation === "Korean") out = formatKorean(dec, precision);
@@ -243,7 +270,7 @@
     else if (notation === "Letters") out = formatLetters(dec, precision, letters);
     else if (custom) out = formatLetters(dec, precision, custom.config);
     else if (notation === "Cancer") out = formatLetters(dec, precision, emoji);
-    else out = formatSciEng(dec, precision, "Scientific"); // unknown notation -> Scientific
+    else out = formatSciEng(dec, precision, "Scientific");
     return cacheSet(formatCache, key, out);
   }
 
@@ -903,14 +930,14 @@
 // ---------------- Plague Tree helpers (unchanged) ----------------
 
 function pluralize(n, singular, plural, wordOnly = false) {
-	n = new Decimal(n)
+	n = n instanceof Decimal ? n : new Decimal(n)
     const numString = wordOnly ? "" : format(n) + " "
 	if (n.eq_tolerance(1, 0.0005)) return numString + singular
 	return numString + plural
 }
 
 function pluralizeWhole(n, singular, plural, wordOnly = false) {
-	n = new Decimal(n)
+	n = n instanceof Decimal ? n : new Decimal(n)
     const numString = wordOnly ? "" : formatWhole(n) + " "
 	if (n.round().eq(1) && n.gte(1)) return numString + singular
 	return numString + plural

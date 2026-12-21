@@ -77,7 +77,7 @@ function makeAutobuyer(id, c) {
             if (player.tab != "f" || player.subtabs.f.mainTabs != "Autobuyers") return
             const t = tmp.f.buyables[id]
             return c.desc + (maxed() ? "(MAXED)" : "") + "\nCost: " + formatWhole(t.cost) + " casualty\nInterval: " +
-                formatTime(Decimal.div(1, t.speed)) + (isDim ? "\nBulk: " + formatWhole(t.bulk) : "")
+                formatGameInterval(Decimal.div(1, t.speed)) + (isDim ? "\nBulk: " + formatWhole(t.bulk) : "")
         },
         canAfford() { return player.f.casualty.gte(tmp.f.buyables[id].cost) && !maxed() },
         unlocked: c.unlocked,
@@ -129,7 +129,7 @@ function fatalityAutoClickables() {
 
 // ---------- the actual autobuying: one pass per tick over a prebuilt list ------------------------
 const FAUTO_LIST = Object.keys(FAUTO_TABLE).map((id) => ({ id: Number(id), c: FAUTO_TABLE[id] }))
-const fAutoAcc = {}     // seconds-worth of progress per autobuyer (not saved, not needed)
+const fAutoAcc = {}     // fractional activations per autobuyer
 
 function fatalityAutobuyers(diff) {
     const tb = tmp.f.buyables
@@ -139,14 +139,34 @@ function fatalityAutobuyers(diff) {
         const target = c.target ? tb[c.target] : null
         if (target && !target.unlocked) continue                          // e.g. Fatality Dimension 7 / 8 not unlocked yet
 
-        const acc = (fAutoAcc[id] ?? 0) + diff * tb[id].speed.toNumber()   // speed = buys per second (max 10)
-        if (acc < 1) { fAutoAcc[id] = acc; continue }
-        fAutoAcc[id] = 0
+        const earned = diff.mul(tb[id].speed)
+        let ticks = earned
+        // Huge whole counts cannot represent fractions. Keep the old carry separately.
+        if (earned.lt(Number.MAX_SAFE_INTEGER)) {
+            const acc = earned.add(fAutoAcc[id] ?? 0)
+            if (acc.lt(1)) { fAutoAcc[id] = acc; continue }
+            ticks = acc.floor()
+            fAutoAcc[id] = acc.sub(ticks)
+        }
 
-        if (c.act === "buy") layers.f.buyables[c.target].buy()
-        else if (c.act === "sac") {
+        if (c.act === "buy") {
+            // The two initial shifts require different dimensions. After them a
+            // single boost buys the affordable maximum or resets its prerequisites.
+            const boost = layers.f.buyables[c.target]
+            for (let step = 0; step < 3 && ticks.gt(step); step++) {
+                if (!boost.canAfford()) break
+                const shift = c.target === 32 && player.f.buyables[32].lt(2)
+                boost.buy()
+                if (!shift || !hasMilestone("f", 13)) break
+            }
+        } else if (c.act === "sac") {
+            // A sacrifice consumes the qualifying gain. Do not reuse a stale 100x check.
             const s = tmp.f.clickables[13]
-            if (s.unlocked && s.canClick && s.effectnext.gte(100)) layers.f.clickables[13].onClick()
-        } else if (target.canAfford) layers.f.buyables[c.target].buyMax(tb[id].bulk)
+            const sacrifice = layers.f.clickables[13]
+            if (s.unlocked && s.canClick && s.effectnext.gte(100) && sacrifice.canClick()) sacrifice.onClick()
+        } else if (target.canAfford) {
+            const bulk = tb[id].bulk
+            layers.f.buyables[c.target].buyMax(bulk.eq(BULK_INF) ? bulk : bulk.mul(ticks))
+        }
     }
 }

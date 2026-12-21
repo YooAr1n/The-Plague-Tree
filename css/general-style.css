@@ -57,6 +57,10 @@ body[data-theme="plague"]::after {
 	overflow: visible;
 	z-index: 30000;
 	background-color: var(--background);
+	/* The header changes height when offline catch-up ends. Do not keep a
+	   transformed backing layer for it like the scrolling game panes. */
+	will-change: auto;
+	backface-visibility: visible;
 }
 
 #treeOverlay > div.overlayThing:has(> #points) {
@@ -64,9 +68,46 @@ body[data-theme="plague"]::after {
 	width: auto !important;
 	margin: 6px 96px 6px 56px;
 	padding-inline: 8px;
+	background-color: inherit;
+	contain: paint;
 	max-height: 45vh;
 	overflow: auto;
 	overflow-wrap: anywhere;
+}
+
+.endgame-target {
+	color: var(--endgame-color, currentColor);
+	text-shadow: 0 0 10px;
+}
+
+body[data-theme="plague"] .endgame-target {
+	color: #ff6778;
+	text-shadow: 0 0 7px #ff244c44;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+	@media not all and (forced-colors: active) {
+		body[data-theme="plague"] .endgame-target {
+			background-image: repeating-linear-gradient(90deg,
+				#ff365e 0%, #ff8752 12%, #ffde72 20%, #c1ff54 28%,
+				#ff9654 38%, #ff365e 50%);
+			background-size: 200% 100%;
+			-webkit-background-clip: text;
+			background-clip: text;
+			-webkit-text-fill-color: transparent;
+			color: transparent;
+		}
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	body[data-theme="plague"] .endgame-target {
+		animation: plague-endgame-sweep 5s linear infinite;
+	}
+}
+
+@keyframes plague-endgame-sweep {
+	to { background-position: 100% 50%; }
 }
 
 body[data-theme="plague"] #treeOverlay {
@@ -77,6 +118,83 @@ body[data-theme="plague"] #treeOverlay > div.overlayThing:has(> #points) {
 	background-color: #230a10;
 	box-shadow: inset 0 0 0 1px rgba(184, 50, 50, 0.48);
 	border-radius: 6px;
+}
+
+.plague-speed-badge {
+	appearance: none;
+	background: transparent;
+	color: inherit;
+	border: 1px solid currentColor;
+	border-radius: 1rem;
+	font: inherit;
+	cursor: pointer;
+	pointer-events: auto;
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: center;
+	gap: 2px 8px;
+	box-sizing: border-box;
+	max-width: 100%;
+	margin: 4px 0 2px;
+	padding: 3px 10px;
+	font-size: .85rem;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+	font-variant-numeric: tabular-nums;
+}
+
+.plague-speed-badge:enabled:hover .plague-speed-mode {
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.plague-speed-badge:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.plague-speed-mode {
+	font-size: .92em;
+	font-weight: bold;
+}
+
+body[data-theme="plague"] .plague-speed-mode {
+	color: #ffca79;
+}
+
+.plague-speed-icon {
+	display: none;
+}
+
+body[data-theme="plague"] .plague-speed-badge {
+	background: rgba(67, 8, 24, .84);
+	border: 1px solid #bd3654;
+	border-radius: 999px;
+	color: #ffb4bd;
+	box-shadow: inset 0 0 8px #a913342b;
+}
+
+body[data-theme="plague"] .plague-speed-badge > span:first-child {
+	text-transform: uppercase;
+	letter-spacing: .05em;
+}
+
+body[data-theme="plague"] .plague-speed-icon {
+	display: inline;
+	color: #ff627e;
+}
+
+body[data-theme="plague"] .plague-speed-badge strong {
+	color: #ffca79;
+	text-shadow: 0 0 6px #ff4d39aa;
+	text-transform: none;
+	letter-spacing: normal;
+}
+
+body[data-theme="plague"] .plague-speed-dev {
+	font-size: .92em;
+	color: #f5a3b0;
 }
 
 #treeOverlay:has(> .other-back) > div.overlayThing:has(> #points) {
@@ -93,10 +211,6 @@ body[data-theme="plague"] #treeOverlay > div.overlayThing:has(> #points) {
 	box-sizing: border-box;
 	padding-top: 84px;
 	scroll-padding-top: 84px;
-}
-
-#treeTab > :is(br, #fakeHead) {
-	display: none;
 }
 
 /* Space the 100px nodes for adjacent pinned values, including hover scaling. */
@@ -201,6 +315,65 @@ body[data-theme="plague"] :is(a, .link, #info, #discord, #newsToggle) {
 body[data-theme="plague"] :is(a, .link, #info, #discord, #newsToggle):hover {
 	color: #ff8a96;
 	text-shadow: 0 0 6px rgba(230, 34, 34, 0.45);
+}
+
+/* Keep the Discord menu above the tree and its pinned tooltips. */
+#discord, #discord-links {
+	z-index: 31000;
+}
+
+/* Keep the card flush with the icon, including during hover and keyboard focus. */
+#treeOverlay #discord > #discord-links {
+	position: absolute;
+	top: 0;
+	left: 100%;
+	margin: 0;
+	list-style: none;
+	transition: none;
+	display: flex;
+	opacity: 0;
+	pointer-events: none;
+	flex-direction: column;
+	gap: 10px;
+	box-sizing: border-box;
+	width: max-content;
+	max-width: min(260px, calc(100vw - 64px));
+	height: auto;
+	padding: 12px 16px;
+	background: var(--background);
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	line-height: 1.35;
+}
+
+#treeOverlay #discord:is(:hover, :focus-within) > #discord-links {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+#discord-links > li > br {
+	display: none;
+}
+
+body[data-theme="plague"] #treeOverlay #discord > #discord-links {
+	background: rgba(22, 6, 11, 0.96);
+	border: 1px solid rgba(255, 82, 118, 0.55);
+	border-left: 3px solid #dc112d;
+	border-radius: 6px;
+	box-shadow: 0 6px 18px rgba(95, 4, 26, 0.45);
+}
+
+body[data-theme="plague"] #discord #discord-links a {
+	display: block;
+	color: #ff8099;
+	-webkit-text-stroke-color: currentColor;
+	line-height: 1.35;
+}
+
+body[data-theme="plague"] #discord #discord-links a:is(:hover, :focus-visible) {
+	color: #ffca79;
+	text-decoration: underline;
 }
 
 /* Keep the original PNG as the click target and tint its silhouette. */
@@ -1055,6 +1228,196 @@ body[data-theme="plague"] button.treeNode:focus-visible {
 .treeNode.can::after {
 	will-change: transform;
 	backface-visibility: hidden;
+}
+
+label[for^="input-stat-custom"] {
+	display: block;
+	margin: .4rem auto;
+	font-size: 1rem;
+}
+
+#input-stat-customName, #input-stat-customHeightCm {
+	box-sizing: border-box;
+	width: min(20rem, 75vw);
+	max-width: 100%;
+	margin: 0 auto .8rem;
+	padding: .55rem .8rem;
+	font: inherit;
+	color: var(--color);
+	background: var(--background);
+	border: 1px solid currentColor;
+	border-radius: .4rem;
+}
+
+body[data-theme="plague"] :is(#input-stat-customName, #input-stat-customHeightCm) {
+	color: #ffca79;
+	background: #300d19;
+	border-color: #bf3857;
+}
+
+/* Size each Statistics tab from its column, independent of the longest option or label. */
+.upgTable:has(> .upgCol > div > span > .plague-stat-report),
+.upgCol:has(> div > span > .plague-stat-report),
+.upgCol:has(> div > span > .plague-stat-report) > div,
+span:has(> .plague-stat-report) {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.upgTable:has(> .upgCol > div > span > .plague-stat-report) {
+	contain: inline-size;
+}
+
+.grouped-dropdown {
+	display: flex;
+	flex-wrap: wrap;
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding-inline: .75rem;
+	align-items: center;
+	justify-content: center;
+	gap: .5rem 1rem;
+	margin: 0 auto 1rem;
+	max-width: 100%;
+	font-size: 1rem;
+}
+
+.grouped-dropdown > * {
+	margin: 0;
+	box-sizing: border-box;
+	min-width: 0;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.grouped-dropdown select {
+	flex: 0 1 26rem;
+	width: 26rem;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	padding: .55rem .8rem;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+body[data-theme="plague"] .grouped-dropdown select {
+	color-scheme: dark;
+	background: #300d19;
+	color: #ffca79;
+	border: 1px solid #bf3857;
+	border-radius: .4rem;
+}
+
+body[data-theme="plague"] .grouped-dropdown select:focus-visible {
+	outline: 2px solid #ff8099;
+	outline-offset: 3px;
+}
+
+.plague-stat-report {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 54rem;
+	padding-inline: .75rem;
+	white-space: normal;
+	margin: 0 auto 2rem;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+.plague-stat-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	text-align: left;
+	gap: 1rem;
+	padding: .7rem 0;
+}
+
+.plague-stat-row > span {
+	margin: 0;
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.plague-stat-row > span:first-child {
+	max-width: 65%;
+	text-align: left;
+	text-wrap: pretty;
+}
+
+.plague-stat-row > .plague-stat-val {
+	flex-shrink: 0;
+	max-width: 55%;
+}
+
+.plague-stat-val {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.plague-stat-banner {
+	padding: .75rem 1rem;
+	border-left: 4px solid var(--points);
+	background: #ffffff12;
+	color: var(--points);
+	font-weight: bold;
+	letter-spacing: .06em;
+}
+
+.plague-stat-group {
+	margin-top: 1rem;
+	padding: 1rem;
+	border: 1px solid #ffffff38;
+	border-radius: 5px;
+	line-height: 1.45;
+}
+
+.plague-stat-title {
+	display: block;
+	margin: 0 0 .4rem;
+	color: var(--points);
+	font-size: .9rem;
+	letter-spacing: .07em;
+}
+
+:is(.theme-plague, body[data-theme="plague"]) .plague-stat-banner {
+	padding: 1rem;
+	background: linear-gradient(110deg, #821432, #350916);
+	border-left: 4px solid #ff5276;
+	color: #fff2ef;
+	font-weight: bold;
+	letter-spacing: .08em;
+}
+
+:is(.theme-plague, body[data-theme="plague"]) .plague-stat-group {
+	margin-top: 1.1rem;
+	padding: 1rem 1.2rem;
+	background: linear-gradient(120deg, #360d1de6, #160810d9);
+	border: 1px solid #96334c80;
+	border-left: 3px solid #bf3857;
+	border-radius: 5px;
+	color: #f5dce1;
+	line-height: 1.45;
+}
+
+:is(.theme-plague, body[data-theme="plague"]) .plague-stat-title {
+	color: #ff8099;
+}
+
+:is(.theme-plague, body[data-theme="plague"]) .plague-stat-row {
+	border-top: 1px solid #ff809927;
+}
+
+:is(.theme-plague, body[data-theme="plague"]) .plague-stat-val {
+	color: #ffca79;
+	font-weight: bold;
 }
 
 /* Keep affordable cards in their layer colors. Clickables also use .upg. */

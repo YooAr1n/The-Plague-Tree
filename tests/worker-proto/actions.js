@@ -10,30 +10,30 @@
     })
     if (!allowed) return // a preceding action can close the editor
     const target = g.player[layer]
-    if (kind === 'text-input' && typeof value === 'string') target[prop] = g.toValue(value, target[prop])
+    if (kind === 'text-input' && typeof value === 'string') {
+      // A numeric value in a legacy save must not determine the input type.
+      const plainText = layer === 'stat' && (prop === 'customName' || prop === 'customHeightCm')
+      target[prop] = plainText ? value : g.toValue(value, target[prop])
+    }
     else if (kind === 'slider' && typeof value === 'string') target[prop] = value
     else if (kind === 'checkbox' && typeof value === 'boolean') target[prop] = value
     else if (kind === 'drop-down' && ['number', 'string', 'boolean'].includes(typeof value)) target[prop] = value
   }
 
-  function saveSnapshot(engine, name) {
+  function saveSnapshot(engine, name, automatic) {
     const { g } = engine
-    if (engine.production) {
-      if (name === 'exportSave') {
-        engine.events.push({ type: name, save: btoa(JSON.stringify(g.player)) })
-      } else {
-        g.save()
-        if (!g.NaNalert) engine.events.push(engine.records(name))
-      }
+    if (name === 'exportSave') {
+      engine.events.push({ type: name, save: PT.encodeExport(g.player, engine.getOptions()) })
       return
     }
     // The action runs before clock advance. Use the same clock as tick() to
     // avoid changing its next elapsed-time calculation.
-    g.player.time = g.Date.now()
-    g.save()
-    if (g.NaNalert) return
-    const encode = value => btoa(unescape(encodeURIComponent(JSON.stringify(value))))
-    engine.events.push({ type: name, save: encode(g.player), options: encode(engine.getOptions()) })
+    if (!engine.production) g.player.time = g.Date.now()
+    if (!g.save()) {
+      g.saveFeedback('failed')
+      return
+    }
+    engine.events.push({ ...engine.records(name), automatic, reference: PT.referenceFields(g.player.stat) })
   }
 
   function dispatch(engine, { name, args }) {
@@ -47,7 +47,7 @@
     } else if (name === 'setPlayerProp') {
       setPlayerProp(g, layer, id, tabs, args[3])
     } else if (name === 'save' || name === 'exportSave') {
-      saveSnapshot(engine, name)
+      saveSnapshot(engine, name, name === 'save' && layer === 'autosave')
     } else if (name === 'doReset') {
       if (!Object.hasOwn(g.layers, layer)) throw Error('Unknown layer')
       g.doReset(layer)
@@ -67,15 +67,25 @@
         g.updateTabFormats()
         g.needCanvasUpdate = true
       }
-    } else if (engine.production && (name === 'importSave' || name === 'hardReset')) {
-      if (id !== true) throw Error('Missing confirmation')
-      engine.restartMessage = engine.restart(name, layer)
     } else if (name === 'importSave') {
-      if (!layer) throw Error('Missing save')
-      engine.restore(layer, engine.getOptions())
+      if (engine.production && id !== true) throw Error('Missing confirmation')
+      const { player, settings } = PT.decodeExport(layer, g.getStartOptions())
+      if (engine.production) {
+        engine.restartMessage = engine.restart(name, PT.encodeExport(player))
+        if (engine.restartMessage) {
+          engine.restartMessage.imported = true
+          if (settings) engine.restartMessage.options = PT.encodeRecord(settings)
+        }
+      } else {
+        engine.restore(PT.encodeRecord(player), settings || engine.getOptions())
+        g.saveFeedback('imported')
+      }
     } else if (name === 'hardReset') {
       if (id !== true) throw Error('Explicit reset confirmation required')
-      engine.restore(null, layer ? {} : engine.getOptions())
+      if (engine.production) engine.restartMessage = engine.restart(name, layer)
+      else {
+        engine.restore(null, layer ? {} : engine.getOptions())
+      }
     } else throw Error('Unknown action ' + name)
   }
 

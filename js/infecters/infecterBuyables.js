@@ -30,7 +30,10 @@ const IN_D_1_5 = new Decimal(1.5)
 const inCap = () => tmp.in.buyCap ?? BULK_INF                            // level cap shared by every infecter buyable
 const inMaxed = (id) => player.in.buyables[id].gte(inCap())
 const inFree = () => hasMilestone("in", 3)
-const inQC = () => player.in.qc ?? decimalZero
+const inQC = () => {
+    const qc = player.in.qc ?? decimalZero
+    return qc instanceof Decimal ? qc : new Decimal(qc)
+}
 const inN = () => tmp.in.Neffect ?? decimalZero
 const addTot = (a, b) => a.sign === 0 ? b : b.sign === 0 ? a : a.add(b)  // skip the new Decimal when one side is 0
 

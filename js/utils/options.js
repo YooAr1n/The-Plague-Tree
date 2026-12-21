@@ -5,10 +5,13 @@ let options = {}
 function getStartOptions() {
 	return {
 		autosave: true,
+		autosavePopups: true,
+		autosaveInterval: 5,
 		msDisplay: "always",
 		theme: "default",
 		hqTree: false,
 		offlineProd: true,
+		gameTimeRates: false,
 		hideChallenges: false,
 		showStory: true,
 		forceOneTab: false,
@@ -18,7 +21,10 @@ function getStartOptions() {
 		news: true,
 		notation: "Scientific",
 		customAlphabet: "",
-		updateRate: 60
+		updateRate: 60,
+		sfxEnabled: true,
+		musicEnabled: false,
+		audioVolume: 0.4
 	}
 }
 
@@ -37,11 +43,32 @@ function setNotation(name) {
 	needCanvasUpdate = true;
 }
 
+function setAutosaveInterval(value) {
+	const seconds = Number(value)
+	options.autosaveInterval = Number.isFinite(seconds) ? Math.max(5, Math.min(300, Math.round(seconds))) : 5
+}
+
+const AUDIO_OPTIONS = ["sfxEnabled", "musicEnabled", "audioVolume"]
+
+function saveOptions() {
+	try {
+		localStorage.setItem(getModID() + "_options", btoa(unescape(encodeURIComponent(JSON.stringify(options)))))
+	} catch {} // Storage can be blocked. The next game save retries.
+}
+
 function toggleOpt(name) {
 	if (name == "oldStyle" && styleCooldown > 0)
 		return;
 
-	options[name] = !options[name];
+	// Volume cycles 0, 20, ... 100%. It goes through toggleOpt so the worker bridge forwards it.
+	if (name == "audioVolume")
+		Vue.set(options, name, (Math.round((options.audioVolume ?? 0.4) * 5) + 1) % 6 / 5);
+	else
+		options[name] = !options[name];
+	if (AUDIO_OPTIONS.includes(name)) {
+		saveOptions();
+		window.PlagueAudio?.syncMusic();
+	}
 	if (name == "hqTree")
 		changeTreeQuality();
 	if (name == "oldStyle")

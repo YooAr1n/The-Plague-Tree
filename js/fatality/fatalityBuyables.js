@@ -187,7 +187,7 @@ function makeCasualtyDim(id, c) {
             if (player.tab != "f" || player.subtabs.f.mainTabs != "Casualty Dimensions") return
             const t = tmp.f.buyables[id]
             return desc + "\nCost: " + format(t.cost) + " casualty\nMultiplier: x" + format(t.effect) +
-                "\nProduction: " + format(t.gain) + "/s" +
+                "\nProduction: " + format(displayRate(t.gain)) + "/s" +
                 "\nAmount: " + formatWhole(t.total) + "(" + formatWhole(t.bought) + ")"
         },
         unlocked() {
@@ -276,12 +276,13 @@ function makeFDMult() {
 // =====================================================================================================
 function shiftTarget(cap) {            // how many shifts a buy / buy max gives
     const t = tmp.f.buyables[32]
-    if (t.total.lt(2)) return decimalOne
+    const total = getBuyableAmount("f", 32)
+    if (total.lt(2)) return decimalOne
     let max = getBuyableAmount("f", 24).sub(10).div(t.scale).add(3)
     if (max.gte(1e18)) max = max.div(1e18).pow(0.5).mul(1e18)
     max = max.floor()
     if (cap != null) max = max.min(cap)
-    return max.sub(t.total).max(1)
+    return max.sub(total).max(1)
 }
 function makeFDShift() {
     const powMemo = makePowMemo()
@@ -331,7 +332,7 @@ function makeFDShift() {
         canAfford() {
             const tot = getBuyableAmount("f", 32)
             const req = getBuyableAmount("f", tot.gte(2) ? 24 : tot.gte(1) ? 23 : 22)
-            return req.gte(tmp.f.buyables[32].cost) && !inChallenge("f", 22)
+            return req.gte(layers.f.buyables[32].cost()) && !inChallenge("f", 22)
         },
         buy() {
             if (!tmp.f.buyables[32].canAfford) return

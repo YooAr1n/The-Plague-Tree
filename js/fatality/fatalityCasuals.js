@@ -200,7 +200,7 @@ function makeCasualRepInterval() {
             if (player.tab != "f" || player.subtabs.f.mainTabs != "Casuals") return
             const t = tmp.f.buyables[92]
             return "Reduce the replicate interval." + (t.effect.lte(t.max) ? " (MAXED)" : "") +
-                "\nCost: " + format(t.cost) + " casualty\nInterval: " + formatTimeLong(t.interval) + "\nAmount: " + formatWhole(t.total)
+                "\nCost: " + format(t.cost) + " casualty\nInterval: " + formatGameInterval(t.interval) + "\nAmount: " + formatWhole(t.total)
         },
         unlocked() { return hasMilestone("f", 17) },
         canAfford() {
@@ -467,7 +467,7 @@ function fatalityCasualClickables() {
 //  In the f layer:   update(diff) { ...; casualReplicate(diff) }
 //  startData needs:  casuals: decimalOne, rt: decimalZero, rtimes: decimalZero
 //
-//  Behaviour is the same as the old block:
+//  Replication modes:
 //    - upgrade 92's effect >= 0.1:  one replication (casuals x multiplier) every `interval` seconds
 //    - otherwise:                   continuous growth, multiplier ^ (1 / interval) per second, with the
 //                                   same two special cases around the "interval cap"
@@ -503,18 +503,29 @@ function casualReplicate(diff) {
 
     if (f.casuals.lte(0)) f.casuals = decimalOne                    // log10(0) is undefined; it would end up at 1 anyway
 
+    if (!hasMilestone("f", 17)) {
+        f.rt = decimalZero
+        return
+    }
+    const interval = t92.interval
+    if (!interval.gt(0)) return
     if (eff92.gte(CAS_DISCRETE_AT)) {
-        // ---- one replication per interval ----
-        f.rt = f.rt.add(diff)
-        if (hasMilestone("f", 17) && f.rt.gte(t92.interval)) {
-            f.rtimes = f.rt                                         // time that had built up (the old code stored it via a *-1 round trip)
-            f.rt = decimalZero
-            f.casuals = f.casuals.mul(eff91).min(limit)
-        }
+        // Use this tick's interval and multiplier for every completed replication.
+        const elapsed = f.rt.add(diff)
+        if (elapsed.lt(interval)) { f.rt = elapsed; return }
+        const count = elapsed.div(interval).floor()
+        f.rtimes = elapsed
+        // Subtracting two huge, rounded durations can invent a huge remainder.
+        f.rt = count.gte(Number.MAX_SAFE_INTEGER)
+            ? (f.rt.lt(interval) ? f.rt : decimalZero)
+            : elapsed.sub(interval.mul(count)).max(0)
+        const factor = count.eq(1) ? eff91 : eff91.pow(count)
+        f.casuals = f.casuals.mul(factor).min(limit)
     } else {
         // ---- continuous growth ----
         // old: m = eff91^diff, then m^(1/interval): three pows. Same thing as one:
-        const grown = f.casuals.mul(eff91.pow(Decimal.div(diff, t92.interval)))
+        const grown = f.casuals.mul(eff91.pow(f.rt.add(diff).div(interval)))
+        f.rt = decimalZero
         const base = hasUpgrade("f", 184) ? upgradeEffect("f", 184) : CAS_BASE_DEFAULT
         const caps = casualCaps(eff91, eff92, base, tmp.f.int)
         // compare in log space instead of building 10^c1 (a huge Decimal) every tick

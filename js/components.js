@@ -1,15 +1,19 @@
 var app;
 
-// ---- Hidden #fakeHead layout spacer ---------------------------------------------------------------------
-// The spacer renders the exact same DOM as 'overlay-head' (so its height and line wrapping match what the real
-// head would produce at that spot), but from a frozen snapshot instead of the live player/tmp objects. It no
-// longer re-renders on every game tick: the snapshot is refreshed ~4x/s, and immediately when the optional
-// Dev Speed / Offline Time lines or the number of extra display lines appear/disappear.
+function showDevSpeed() {
+	if (player.devSpeed == null) return false
+	const speed = player.devSpeed instanceof Decimal ? player.devSpeed : new Decimal(player.devSpeed)
+	return speed.gt(0) && !speed.eq(1)
+}
+
 function overlayHeadSnapshot() {
-	const dev = !!(player.devSpeed && player.devSpeed != 1)
+	const speed = getGameSpeed()
+	const dev = showDevSpeed()
 	const hasOff = player.offTime !== undefined
 	const canGen = !!canGenPoints()
 	return Object.freeze({
+		gameTimeRates: !!options.gameTimeRates,
+		speedText: format(speed),
 		dev,
 		devText: dev ? format(player.devSpeed) : "",
 		hasOff,
@@ -19,7 +23,7 @@ function overlayHeadSnapshot() {
 		nameShown: player.points.lt('1e1e6'),
 		pointsName: modInfo.pointsName,
 		canGen,
-		rateText: canGen ? (tmp.other.oompsMag != 0 ? format(tmp.other.oomps) + " OOM" + (tmp.other.oompsMag < 0 ? "^OOM" : tmp.other.oompsMag > 1 ? "^" + tmp.other.oompsMag : "") + "s" : formatSmall(getPointGen())) : "",
+		rateText: canGen ? (tmp.other.oompsMag != 0 ? format(displayMeasuredRate(tmp.other.oomps)) + " OOM" + (tmp.other.oompsMag < 0 ? "^OOM" : tmp.other.oompsMag > 1 ? "^" + tmp.other.oompsMag : "") + "s" : formatSmall(displayRate(getPointGen()))) : "",
 		things: Object.freeze((tmp.displayThings || []).slice()),
 	})
 }
@@ -32,10 +36,6 @@ function overlayHeadSnapSame(a, b) {
 	if (x.length !== y.length) return false
 	for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false
 	return true
-}
-
-function overlayHeadStructKey() {
-	return ((player.devSpeed && player.devSpeed != 1) ? 1 : 0) + "|" + (player.offTime !== undefined ? 1 : 0) + "|" + (tmp.displayThings ? tmp.displayThings.length : 0)
 }
 
 // Only reuse text slots for ordinary formatting tags. Entities, parser-normalized
@@ -344,8 +344,9 @@ function loadVue(workerDisplay = false) {
 				const c = tmp[this.layer].challenges[this.data]
 				const plural = c.currencyDisplayName ? c.currencyDisplayName : modInfo.pointsName
 				const singular = c.currencyDisplayName ? c.currencyDisplayNameSingular : modInfo.pointsNameSingular
-				if (singular) return pluralize(c.goal, singular, plural)
-				return format(c.goal) + " " + plural
+				const goal = c.currencyInternalName === "pointGen" ? displayRate(c.goal) : c.goal
+				if (singular) return pluralize(goal, singular, plural)
+				return format(goal) + " " + plural
 			}
 		}
 	})
@@ -384,45 +385,63 @@ function loadVue(workerDisplay = false) {
 	// data = id
 	// Optional singular names for correct pluralization of the cost:
 	//   upgrade.currencyDisplayNameSingular (when currencyDisplayName is used) or layer.resourceSingular
+	Vue.component('upg-effect', {
+		props: ['layer', 'data'],
+		computed: {
+			text: {
+				cache: false,
+				get() {
+					const btn = this.$el && this.$el.closest('button')
+					if (btn && btn._offscreen && this._lastText !== undefined) return this._lastText
+					const upg = layers[this.layer].upgrades[this.data]
+					const fn = upg.effectDisplay
+					return (this._lastText = this._s(isFunction(fn) ? fn.call(upg, null) : fn))
+				}
+			}
+		},
+		template: `<span v-patch-html="text"></span>`
+	})
+
+
 	Vue.component('upgrade', {
 		props: ['layer', 'data'],
 		computed: {
-			effectDisplayText: {
-				// Keep the original render cadence even for non-reactive formula inputs.
-				cache: false,
-				get() {
-					const upg = layers[this.layer].upgrades[this.data]
-					const fn = upg.effectDisplay
-					return this._s(isFunction(fn) ? fn.call(upg, null) : fn)
-				}
-			},
 			upgState() {
 				const { layer, data } = this
 				const bought = hasUpgrade(layer, data)
-				const canAfford = canAffordUpgrade(layer, data)
+				const canAfford = bought ? true : canAffordUpgrade(layer, data)
 				const can = canAfford && !bought
+				const locked = !canAfford && !bought
+				const color = can ? tmp[layer].color : ''
+				const extraStyle = tmp[layer].upgrades[data].style
+				const prev = this._upgState
+				if (prev && prev.bought === bought && prev.can === can && prev.locked === locked &&
+					prev.color === color && prev.extraStyle === extraStyle) {
+					return prev
+				}
 				const btnClass = {
 					[layer]: true, tooltipBox: true, upg: true,
-					bought, locked: !canAfford && !bought, can
+					bought, locked, can
 				}
 				const btnStyle = [
-					can ? { 'background-color': tmp[layer].color } : {},
-					tmp[layer].upgrades[data].style
+					can ? { 'background-color': color } : {},
+					extraStyle
 				]
-				return { bought, canAfford, btnClass, btnStyle }
+				return (this._upgState = { bought, canAfford, can, locked, color, extraStyle, btnClass, btnStyle })
 			}
 		},
+		data() { return { hovered: false } },
 		template: `
-		<button v-if="tmp[layer].upgrades && tmp[layer].upgrades[data]!== undefined && tmp[layer].upgrades[data].unlocked" :id='"upgrade-" + layer + "-" + data' v-on:click="buyUpg(layer, data)" v-bind:class="upgState.btnClass"
+		<button v-if="tmp[layer].upgrades && tmp[layer].upgrades[data]!== undefined && tmp[layer].upgrades[data].unlocked" :id='"upgrade-" + layer + "-" + data' v-on:click="buyUpg(layer, data)" @mouseenter="hovered = true" @mouseleave="hovered = false" v-bind:class="upgState.btnClass"
 			v-bind:style="upgState.btnStyle">
 			<span key="upgrade-full" v-if="layers[layer].upgrades[data].fullDisplay" v-patch-html="_s(run(layers[layer].upgrades[data].fullDisplay, layers[layer].upgrades[data]))"></span>
 			<span v-else>
 				<span v-if= "tmp[layer].upgrades[data].title"><h3 v-patch-html="_s(tmp[layer].upgrades[data].title)"></h3><br></span>
 				<span v-patch-html="_s(tmp[layer].upgrades[data].description)"></span>
-				<span v-if="layers[layer].upgrades[data].effectDisplay"><br>Currently: <span v-patch-html="effectDisplayText"></span></span>
+				<span v-if="layers[layer].upgrades[data].effectDisplay"><br>Currently: <upg-effect :layer="layer" :data="data"></upg-effect></span>
 				<br><br>Cost: {{ costText() }}
 			</span>
-			<tooltip v-if="tmp[layer].upgrades[data].tooltip" :text="tmp[layer].upgrades[data].tooltip"></tooltip>
+			<tooltip v-if="hovered && tmp[layer].upgrades[data].tooltip" :text="tmp[layer].upgrades[data].tooltip"></tooltip>
 
 			</button>
 		`,
@@ -488,58 +507,69 @@ function loadVue(workerDisplay = false) {
 	// If the layer defines resourceSingular, the word is pluralized, e.g. "1 prestige point" / "5 prestige points".
 	Vue.component('main-display', {
 		props: ['layer', 'data'],
-		template: `
-		<div><span v-if="player[layer].points.lt('1e1000')">You have </span><h2 v-bind:style="{'color': tmp[layer].color, 'text-shadow': '0px 0px 10px ' + tmp[layer].color}">{{amountText()}}</h2> {{unitText()}}<span v-if="layers[layer].effectDescription">, <span v-patch-html="_s(run(layers[layer].effectDescription, layers[layer]))"></span></span><br><br></div>
-		`,
-		methods: {
-			amountText() {
-				const points = player[this.layer].points
-				return this.data ? format(points, this.data) : formatWhole(points)
-			},
-			unitText() {
-				const t = tmp[this.layer]
-				if (!t.resourceSingular) return t.resource
-				const points = player[this.layer].points
-				// With a custom precision the shown number can be fractional, so only treat ~1 as singular
-				return this.data
-					? pluralize(points, t.resourceSingular, t.resource, true)
-					: pluralizeWhole(points, t.resourceSingular, t.resource, true)
+		computed: {
+			headHtml: {
+				cache: false,
+				get() {
+					const layer = this.layer
+					const t = tmp[layer]
+					const points = player[layer].points
+					const amount = this.data ? format(points, this.data) : formatWhole(points)
+					let unit = t.resource
+					if (t.resourceSingular) {
+						unit = this.data
+							? pluralize(points, t.resourceSingular, t.resource, true)
+							: pluralizeWhole(points, t.resourceSingular, t.resource, true)
+					}
+					const prefix = points.lt('1e1000') ? 'You have ' : ''
+					const eff = layers[layer].effectDescription
+						? ', ' + this._s(run(layers[layer].effectDescription, layers[layer]))
+						: ''
+					return `${prefix}<h2 style="color:${t.color};text-shadow:0px 0px 10px ${t.color}">${amount}</h2> ${unit}${eff}`
+				}
 			}
-		}
+		},
+		template: `<div><span v-patch-html="headHtml"></span><br><br></div>`
 	})
 
 	// Displays the base resource for the layer, as well as the best and total values for the layer's currency, if tracked
 	// Optional: layer.resourceSingular and layer.baseResourceSingular enable pluralization.
 	Vue.component('resource-display', {
 		props: ['layer'],
-		template: `
-		<div style="margin-top: -13px">
-			<span v-if="tmp[layer].baseAmount"><br>You have {{baseText()}}</span>
-			<span v-if="tmp[layer].passiveGeneration"><br>You are gaining {{gainText()}} per second</span>
-			<br><br>
-			<span v-if="tmp[layer].showBest">Your best {{tmp[layer].resource}} is {{formatWhole(player[layer].best)}}<br></span>
-			<span v-if="tmp[layer].showTotal">You have made a total of {{totalText()}}<br></span>
-		</div>
-		`,
-		methods: {
-			baseText() {
-				const t = tmp[this.layer]
-				if (t.baseResourceSingular) return pluralizeWhole(t.baseAmount, t.baseResourceSingular, t.baseResource)
-				return formatWhole(t.baseAmount) + " " + t.baseResource
-			},
-			gainText() {
-				const t = tmp[this.layer]
-				const rate = t.resetGain.times(t.passiveGeneration)
-				if (t.resourceSingular) return pluralize(rate, t.resourceSingular, t.resource)
-				return format(rate) + " " + t.resource
-			},
-			totalText() {
-				const t = tmp[this.layer]
-				const total = player[this.layer].total
-				if (t.resourceSingular) return pluralizeWhole(total, t.resourceSingular, t.resource)
-				return formatWhole(total) + " " + t.resource
+		computed: {
+			resHtml: {
+				cache: false,
+				get() {
+					const layer = this.layer
+					const t = tmp[layer]
+					let out = ''
+					if (t.baseAmount) {
+						const base = t.baseResourceSingular
+							? pluralizeWhole(t.baseAmount, t.baseResourceSingular, t.baseResource)
+							: formatWhole(t.baseAmount) + ' ' + t.baseResource
+						out += `<br>You have ${base}`
+					}
+					if (t.passiveGeneration) {
+						const rate = displayRate(t.resetGain.times(t.passiveGeneration))
+						const gain = t.resourceSingular
+							? pluralize(rate, t.resourceSingular, t.resource)
+							: format(rate) + ' ' + t.resource
+						out += `<br>You are gaining ${gain} per second`
+					}
+					out += '<br><br>'
+					if (t.showBest) out += `Your best ${t.resource} is ${formatWhole(player[layer].best)}<br>`
+					if (t.showTotal) {
+						const total = player[layer].total
+						const totalStr = t.resourceSingular
+							? pluralizeWhole(total, t.resourceSingular, t.resource)
+							: formatWhole(total) + ' ' + t.resource
+						out += `You have made a total of ${totalStr}<br>`
+					}
+					return out
+				}
 			}
-		}
+		},
+		template: `<div style="margin-top: -13px" v-patch-html="resHtml"></div>`
 	})
 
 	Vue.component('buyables', {
@@ -557,17 +587,60 @@ function loadVue(workerDisplay = false) {
 	`
 	})
 
+		Vue.component('buyable-display', {
+		props: ['layer', 'data'],
+		computed: {
+			text: {
+				cache: false,
+				get() {
+					const btn = this.$el && this.$el.closest('button')
+					if (btn && btn._offscreen && this._lastText !== undefined) return this._lastText
+					const b = layers[this.layer].buyables[this.data]
+					return this._s(run(b.display, b))
+				}
+			}
+		},
+		template: `<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="text"></span>`
+	})
+
 	Vue.component('buyable', {
 		props: ['layer', 'data'],
+		computed: {
+			buyableState() {
+				const { layer, data } = this
+				const b = tmp[layer].buyables[data]
+				const can = Boolean(b.canBuy)
+				const locked = !can
+				const bought = player[layer].buyables[data].gte(b.purchaseLimit)
+				const color = can ? tmp[layer].color : ''
+				const compStyle = tmp[layer].componentStyles.buyable
+				const extraStyle = b.style
+				const prev = this._buyableState
+				if (prev && prev.can === can && prev.locked === locked && prev.bought === bought &&
+					prev.color === color && prev.compStyle === compStyle && prev.extraStyle === extraStyle) {
+					return prev
+				}
+				const btnClass = {
+					buyable: true, tooltipBox: true,
+					can, locked, bought
+				}
+				const btnStyle = [
+					can ? { 'background-color': color } : {},
+					compStyle,
+					extraStyle
+				]
+				return (this._buyableState = { can, locked, bought, color, compStyle, extraStyle, btnClass, btnStyle })
+			}
+		},
 		template: `
 		<div v-if="tmp[layer].buyables && tmp[layer].buyables[data]!== undefined && tmp[layer].buyables[data].unlocked" style="display: grid">
-			<button v-bind:class="{ buyable: true, tooltipBox: true, can: tmp[layer].buyables[data].canBuy, locked: !tmp[layer].buyables[data].canBuy, bought: player[layer].buyables[data].gte(tmp[layer].buyables[data].purchaseLimit)}"
-			v-bind:style="[tmp[layer].buyables[data].canBuy ? {'background-color': tmp[layer].color} : {}, tmp[layer].componentStyles.buyable, tmp[layer].buyables[data].style]"
-			v-on:click="if(!interval) buyBuyable(layer, data)" :id='"buyable-" + layer + "-" + data' @mousedown="start" @mouseleave="stop" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
+			<button v-bind:class="buyableState.btnClass"
+			v-bind:style="buyableState.btnStyle"
+			v-on:click="if(!interval) buyBuyable(layer, data)" :id='"buyable-" + layer + "-" + data' @mousedown="start" @mouseenter="hovered = true" @mouseleave="hovered = false; stop()" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
 				<span v-if= "tmp[layer].buyables[data].title"><h2 v-patch-html="_s(tmp[layer].buyables[data].title)"></h2><br></span>
-				<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="_s(run(layers[layer].buyables[data].display, layers[layer].buyables[data]))"></span>
+				<buyable-display :layer="layer" :data="data"></buyable-display>
 				<node-mark :layer='layer' :data='tmp[layer].buyables[data].marked'></node-mark>
-				<tooltip v-if="tmp[layer].buyables[data].tooltip" :text="tmp[layer].buyables[data].tooltip"></tooltip>
+				<tooltip v-if="hovered && tmp[layer].buyables[data].tooltip" :text="tmp[layer].buyables[data].tooltip"></tooltip>
 
 			</button>
 			<br v-if="(tmp[layer].buyables[data].sellOne !== undefined && !(tmp[layer].buyables[data].canSellOne !== undefined && tmp[layer].buyables[data].canSellOne == false)) || (tmp[layer].buyables[data].sellAll && !(tmp[layer].buyables[data].canSellAll !== undefined && tmp[layer].buyables[data].canSellAll == false))">
@@ -575,7 +648,7 @@ function loadVue(workerDisplay = false) {
 			<sell-all :layer="layer" :data="data" v-bind:style="tmp[layer].componentStyles['sell-all']" v-if="(tmp[layer].buyables[data].sellAll)&& !(tmp[layer].buyables[data].canSellAll !== undefined && tmp[layer].buyables[data].canSellAll == false)"></sell-all>
 		</div>
 		`,
-		data() { return { interval: false, time: 0,}},
+		data() { return { interval: false, time: 0, hovered: false }},
 		methods: {
 			start() {
 				if (!this.interval) {
@@ -626,15 +699,15 @@ function loadVue(workerDisplay = false) {
 			v-if="tmp[layer].clickables && tmp[layer].clickables[data]!== undefined && tmp[layer].clickables[data].unlocked" 
 			v-bind:class="{ upg: true, tooltipBox: true, can: tmp[layer].clickables[data].canClick, locked: !tmp[layer].clickables[data].canClick}"
 			v-bind:style="[tmp[layer].clickables[data].canClick ? {'background-color': tmp[layer].color} : {}, tmp[layer].clickables[data].style]"
-			v-on:click="if(!interval) clickClickable(layer, data)" :id='"clickable-" + layer + "-" + data' @mousedown="start" @mouseleave="stop" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
+			v-on:click="if(!interval) clickClickable(layer, data)" :id='"clickable-" + layer + "-" + data' @mousedown="start" @mouseenter="hovered = true" @mouseleave="hovered = false; stop()" @mouseup="stop" @touchstart="start" @touchend="stop" @touchcancel="stop">
 			<span v-if= "tmp[layer].clickables[data].title"><h2 v-patch-html="_s(tmp[layer].clickables[data].title)"></h2><br></span>
 			<span v-bind:style="{'white-space': 'pre-line'}" v-patch-html="_s(run(layers[layer].clickables[data].display, layers[layer].clickables[data]))"></span>
 			<node-mark :layer='layer' :data='tmp[layer].clickables[data].marked'></node-mark>
-			<tooltip v-if="tmp[layer].clickables[data].tooltip" :text="tmp[layer].clickables[data].tooltip"></tooltip>
+			<tooltip v-if="hovered && tmp[layer].clickables[data].tooltip" :text="tmp[layer].clickables[data].tooltip"></tooltip>
 
 		</button>
 		`,
-		data() { return { interval: false, time: 0,}},
+		data() { return { interval: false, time: 0, hovered: false }},
 		methods: {
 			start() {
 				if (!this.interval && layers[this.layer].clickables[this.data].onHold) {
@@ -846,7 +919,11 @@ function loadVue(workerDisplay = false) {
 	Vue.component('text-input', {
 		props: ['layer', 'data'],
 		template: `
-			<input class="instant" :id="'input-' + layer + '-' + data" :value="player[layer][data].toString()" v-on:focus="focused(true)" v-on:blur="focused(false)"
+			<input v-if="layer === 'stat' && (data === 'customName' || data === 'customHeightCm')"
+				class="instant" :id="'input-stat-' + data" v-model="player[layer][data]"
+				:inputmode="data === 'customHeightCm' ? 'decimal' : 'text'" maxlength="60"
+				v-on:focus="focused(true)" v-on:blur="focused(false)">
+			<input v-else class="instant" :id="'input-' + layer + '-' + data" :value="player[layer][data].toString()" v-on:focus="focused(true)" v-on:blur="focused(false)"
 			v-on:change="player[layer][data] = toValue(document.getElementById('input-' + layer + '-' + data).value, player[layer][data])">
 		`
 	})
@@ -864,7 +941,15 @@ function loadVue(workerDisplay = false) {
 	Vue.component('drop-down', {
 		props: ['layer', 'data'],
 		template: `
-			<select v-model="player[layer][data[0]]">
+			<label v-if="data[2]" class="grouped-dropdown">
+				<span>{{data[2]}}</span>
+				<select v-model="player[layer][data[0]]">
+					<optgroup v-for="group in data[1]" :key="group.label" :label="group.label">
+						<option v-for="item in group.options" :key="item.value" :value="item.value">{{item.label}}</option>
+					</optgroup>
+				</select>
+			</label>
+			<select v-else v-model="player[layer][data[0]]">
 				<option v-for="item in data[1]" v-bind:value="item">{{item}}</option>
 			</select>
 		`
@@ -891,36 +976,6 @@ function loadVue(workerDisplay = false) {
 	Vue.component('tree-node', systemComponents['tree-node'])
 	Vue.component('layer-tab', systemComponents['layer-tab'])
 	Vue.component('overlay-head', systemComponents['overlay-head'])
-	// Same markup as systemComponents['overlay-head'], fed from a throttled snapshot (see overlayHeadSnapshot)
-	Vue.component('overlay-head-spacer', {
-		template: `
-		<div class="overlayThing" style="padding-bottom:7px; width: 90%; z-index: 1000; position: relative">
-		<span v-if="snap.dev" class="overlayThing">
-			<br>Dev Speed: {{snap.devText}}x<br>
-		</span>
-		<span v-if="snap.hasOff"  class="overlayThing">
-			<br>Offline Time: {{snap.offText}}<br>
-		</span>
-		<br>
-		<span v-if="snap.pointsSmall"  class="overlayThing">You have </span>
-		<h2  class="overlayThing" id="points">{{snap.pointsText}}</h2>
-		<span v-if="snap.nameShown"  class="overlayThing"> {{snap.pointsName}}</span>
-		<br>
-		<span v-if="snap.canGen"  class="overlayThing">({{snap.rateText}}/sec)</span>
-		<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-patch-html="_s(thing)"></span></div>
-	</div>
-	`,
-		data() { return { snap: overlayHeadSnapshot() } },
-		created() {
-			const refresh = () => {
-				const next = overlayHeadSnapshot()
-				if (!overlayHeadSnapSame(this.snap, next)) this.snap = next
-			}
-			this.$watch(overlayHeadStructKey, refresh)
-			this._spacerTimer = setInterval(refresh, 250)
-		},
-		beforeDestroy() { clearInterval(this._spacerTimer) },
-	})
 	Vue.component('info-tab', systemComponents['info-tab'])
 	Vue.component('options-tab', systemComponents['options-tab'])
 	Vue.component('tooltip', systemComponents['tooltip'])

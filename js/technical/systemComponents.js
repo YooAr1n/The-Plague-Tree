@@ -8,18 +8,21 @@
 	const io = new IntersectionObserver(function (entries) {
 		for (let i = 0; i < entries.length; i++) {
 			const el = entries[i].target
-			const v = entries[i].isIntersecting ? "1" : "0"
+			const vis = entries[i].isIntersecting
+			el._offscreen = !vis
+			const v = vis ? "1" : "0"
 			if (el.getAttribute("data-vis") !== v) el.setAttribute("data-vis", v)
 		}
-	}, { rootMargin: "64px" })
-	const live = document.getElementsByClassName("in") // live collection, no query cost
+	}, { rootMargin: "120px" })
+	const live = document.querySelectorAll ? null : document.getElementsByClassName("in")
 	setInterval(function () {
 		if (document.hidden) return
-		for (let i = 0; i < live.length; i++) {
-			const el = live[i]
+		const els = document.querySelectorAll(".in, .upg, .buyable, .challenge")
+		for (let i = 0; i < els.length; i++) {
+			const el = els[i]
 			if (!watched.has(el)) { watched.add(el); io.observe(el) }
 		}
-	}, 500)
+	}, 300)
 })()
 
 var systemComponents = {
@@ -152,6 +155,7 @@ var systemComponents = {
 	},
 'overlay-head': {
 data() { return { snap: overlayHeadSnapshot() } },
+methods: { toggleRateTime() { toggleOpt('gameTimeRates') } },
 created() {
 this.$watch(overlayHeadSnapshot, (next) => {
 if (!overlayHeadSnapSame(this.snap, next)) this.snap = next
@@ -159,9 +163,12 @@ if (!overlayHeadSnapSame(this.snap, next)) this.snap = next
 },
 template: `
 <div class="overlayThing" style="padding-bottom:7px; width: 90%; z-index: 1000; position: relative">
-<span v-if="snap.dev" class="overlayThing">
-<br>Dev Speed: {{snap.devText}}x<br>
-</span>
+<button type="button" class="plague-speed-badge" @click.stop="toggleRateTime"
+    :title="snap.gameTimeRates ? 'Switch rates and intervals to Real Time' : 'Switch rates and intervals to Game Time'">
+    <span><span class="plague-speed-icon" aria-hidden="true">☣ </span>Game Speed: <strong>{{snap.speedText}}x</strong></span>
+    <span v-if="snap.dev" class="plague-speed-dev">(Dev Speed: <strong>{{snap.devText}}x</strong>)</span>
+    <span class="plague-speed-mode">Rates &amp; Intervals: {{snap.gameTimeRates ? "Game Time" : "Real Time"}}</span>
+</button>
 <span v-if="snap.hasOff" class="overlayThing">
 <br>Offline Time: {{snap.offText}}<br>
 </span>
@@ -171,7 +178,7 @@ template: `
 <span v-if="snap.nameShown" class="overlayThing"> {{snap.pointsName}}</span>
 <br>
 <span v-if="snap.canGen" class="overlayThing">({{snap.rateText}}/sec)</span>
-<div v-for="thing in snap.things" class="overlayThing"><span v-if="thing" v-patch-html="_s(thing)"></span></div>
+<div v-for="(thing, i) in snap.things" :key="(snap.hasOff ? 'offline-' : 'live-') + i" class="overlayThing"><span v-if="thing" v-patch-html="_s(thing)"></span></div>
 </div>
 `
 },
@@ -239,7 +246,7 @@ template: `
                     apply() {
                         if (this.checked.error) return
                         setCustomNotation(this.checked.config)
-                        save()
+                        saveGame()
                         this.message = 'Applied.'
                     },
                     reset() {
@@ -320,7 +327,7 @@ template: `
         <div>
         <table>
             <tr>
-                <td><button class="opt" onclick="save()">Save</button></td>
+                <td><button class="opt" onclick="saveGame()">Save</button></td>
                 <td><button class="opt" onclick="toggleOpt('autosave')">Autosave: {{ options.autosave?"ON":"OFF" }}</button></td>
                 <td><button class="opt" onclick="hardReset()">HARD RESET</button></td>
             </tr>
@@ -328,6 +335,10 @@ template: `
                 <td><button class="opt" onclick="exportSave()">Export to clipboard</button></td>
                 <td><button class="opt" onclick="importSave()">Import</button></td>
                 <td><button class="opt" onclick="toggleOpt('offlineProd')">Offline Prod: {{ options.offlineProd?"ON":"OFF" }}</button></td>
+            </tr>
+            <tr>
+                <td><button class="opt" onclick="exportSaveFile()">Export File</button></td>
+                <td><button class="opt" onclick="importSaveFile()">Import File</button></td>
             </tr>
             <tr>
                 <td><button class="opt" onclick="switchTheme()">Theme: {{ getThemeName() }}</button></td>
@@ -341,15 +352,28 @@ template: `
 				</tr> 
 			<tr>
                 <td><button class="opt" onclick="toggleOpt('hideMilestonePopups')">Show Milestone Popups: {{ formatOption(!options.hideMilestonePopups) }}</button></td>
+                <td><button class="opt" onclick="toggleOpt('gameTimeRates')">Rates &amp; Intervals: {{ options.gameTimeRates ? "Game Time" : "Real Time" }}</button></td>
+                <td><button class="opt" onclick="toggleOpt('autosavePopups')" :aria-pressed="String(options.autosavePopups)">Autosave Popups: {{ options.autosavePopups ? "ON" : "OFF" }}</button></td>
+            </tr>
+            <tr>
+                <td><button class="opt" onclick="toggleOpt('sfxEnabled')">SFX: {{ formatOption(options.sfxEnabled !== false) }}</button></td>
+                <td><button class="opt" onclick="toggleOpt('musicEnabled')">Music: {{ formatOption(options.musicEnabled) }}</button></td>
+                <td><button class="opt" onclick="toggleOpt('audioVolume')">Volume: {{ Math.round((options.audioVolume ?? 0.4) * 100) }}%</button></td>
             </tr>
         </table>
         <br>
         <div>
+            <label for="autosave-interval">Autosave interval: {{ options.autosaveInterval }} seconds</label><br>
+            <input id="autosave-interval" type="range" min="5" max="300" step="1"
+                v-bind:value="options.autosaveInterval"
+                v-bind:aria-valuetext="options.autosaveInterval + ' seconds'"
+                oninput="setAutosaveInterval(this.value)"
+                style="width: 260px; margin-top: 6px;">
+            <p>Autosave includes progress, options and your comparison reference.</p>
             Display Rate: {{ options.updateRate !== undefined ? options.updateRate : 60 }} FPS<br>
             <input type="range" min="10" max="60" step="1"
                 v-bind:value="options.updateRate !== undefined ? options.updateRate : 60"
                 oninput="setUpdateRate(this.value)"
-                onchange="setUpdateRate(this.value); save()"
                 style="width: 260px; margin-top: 6px;">
             <br>
             <span style="font-size: 12px;">10–60 FPS · Calculations and automation stay at the same rate.</span>
@@ -357,7 +381,7 @@ template: `
 		<div style="margin-top: 14px;">
 			Notation:
 			<select style="font-size: 14px; padding: 4px; margin-left: 6px;"
-				onchange="setNotation(this.value); save()">
+				onchange="setNotation(this.value)">
 				<option v-for="n in NOTATIONS" v-bind:value="n" v-bind:selected="n === (options.notation || 'Scientific')">{{ n }}</option>
 			</select>
 		</div>
